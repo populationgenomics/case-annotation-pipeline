@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.resources
+import pathlib
 import re
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -211,6 +212,16 @@ _MASKED_POSITIONS = re.compile(r'masked[\s_-]+position', re.IGNORECASE)
 def says_masked(text: str) -> bool:
     """Whether a text names masked positions, in one of the ways that _MASKED_POSITIONS matches."""
     return _MASKED_POSITIONS.search(text) is not None
+
+
+def test_the_workflows_test_searches_a_familys_folder_for_the_same_pattern() -> None:
+    # CHECK_MASKED of tests/workflows/family_tables.nf runs in the tools image, without this module, so it holds the
+    # pattern written out: once for the manifests' text and once for the bytes of the folder's files. Nextflow reads
+    # `\\` in a script as one backslash.
+    source = (pathlib.Path(__file__).parent / 'workflows' / 'family_tables.nf').read_text('utf-8')
+    written = _MASKED_POSITIONS.pattern.replace('\\', '\\\\')
+    assert f"re.search(r'{written}', text, re.IGNORECASE)" in source
+    assert f"re.search(rb'{written}', path.read_bytes(), re.IGNORECASE)" in source
 
 
 def test_the_notes_say_nothing_of_masked_positions() -> None:

@@ -868,10 +868,10 @@ The rule empties more rows than the ones that list a record of the entry's varia
   entry is of. Where the other allele is an insertion or a deletion too, it begins one base later and the Annotator
   lists neither on the other's row. The rule empties the row all the same.
 
-The rule does not reach a ClinVar record that covers a base of the entry and begins before it. A deletion in ClinVar
-that removes the base of a substitution at a masked position and begins some bases earlier is listed on the family's
-rows that begin at the deletion's own first base. Those rows keep it unless their footprint shares a base with the
-entry.
+The rule does not reach a ClinVar record that covers a base of the entry and begins before the entry. A deletion in
+ClinVar that removes the base of a substitution at a masked position and begins some bases earlier is listed on the
+family's rows that begin at the deletion's own first base. Those rows keep it unless their footprint shares a base with
+the entry.
 
 The measurement has limits. It is of one catalog. The two families are one sequenced person alone and a trio whose
 proband is that person, so both tables come from the sequencing data of one family. No row of either table is a

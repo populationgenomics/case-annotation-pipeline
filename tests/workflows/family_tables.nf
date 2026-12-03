@@ -1294,7 +1294,7 @@ texts = [pathlib.Path(name).read_text() for name in ('manifest-1.json', 'manifes
 manifests = [json.loads(text) for text in texts]
 assert [m['family'] for m in manifests] == ['family-a', 'family-b'], manifests
 assert manifests[0].keys() == manifests[1].keys()
-assert not any(re.search('masked[\\s_-]+position', text, re.IGNORECASE) for text in texts), texts
+assert not any(re.search(r'masked[\\s_-]+position', text, re.IGNORECASE) for text in texts), texts
 held = pathlib.Path('${masked}').read_bytes()
 assert json.loads(held)['small'], held
 for text in texts:
@@ -1303,7 +1303,7 @@ files = sorted(path for path in pathlib.Path('.').glob('folder-*/*'))
 assert len(files) > 8, files
 assert all(path.suffix in ('.parquet', '.md') for path in files), files
 assert all(path.read_bytes() != held for path in files), files
-assert not any(re.search(b'masked[\\s_-]+position', path.read_bytes(), re.IGNORECASE) for path in files), files
+assert not any(re.search(rb'masked[\\s_-]+position', path.read_bytes(), re.IGNORECASE) for path in files), files
 EOF
     """
 }

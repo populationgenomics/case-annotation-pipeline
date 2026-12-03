@@ -345,7 +345,8 @@ jobs:
           test -L stub/strchive/annotations/fam-a/tables-0.5.1-illumina-202610/repeats.parquet
           test -L stub/strchive/annotations/fam-b/tables-0.5.1-illumina-202610/manifest.json
           # A family whose row names a file of masked positions and one whose row names none get their tables in one
-          # run, and the file is published with neither family's tables nor with the union.
+          # run, and the file is published with neither family's tables nor with the union, under its own name or in
+          # the folder that a task stages it in.
           family_run --families /src/stub/masked.csv --annotated /src/stub/annotated --output_dir /src/stub/positions \
             > masked.log
           for family in fam-a fam-b; do
@@ -353,7 +354,7 @@ jobs:
               { echo "did not run: FAMILY_TABLES (${family})" >&2; cat masked.log; exit 1; }
             test -L "stub/positions/annotations/${family}/tables-0.5.1-illumina-202610/variants.parquet"
           done
-          if find stub/positions -name '*masked-positions*' | grep -q .; then
+          if find stub/positions \( -name '*masked-positions*' -o -name masked \) | grep -q .; then
             echo 'the file of the masked positions is published' >&2
             exit 1
           fi
