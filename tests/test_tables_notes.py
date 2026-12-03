@@ -203,14 +203,16 @@ def test_a_link_out_of_the_notes_is_caught(written: str) -> None:
     assert links_out(f'{NOTES}\nSee {written}.\n')
 
 
-# How a text names masked positions: the two words in whatever case, with spaces, a line break, `_` or `-` between
-# them. That is the term of the documents, the sheet's column, the option of the tools and the name of a positions
-# file. The word alone is not searched for, because a text can also speak of bases that a reference genome masks.
-_MASKED_POSITIONS = re.compile(r'masked[\s_-]+position', re.IGNORECASE)
+# How a text names masked positions or a row at one: "masked" before "position" or "row" in whatever case, with
+# nothing, spaces, a line break, `_` or `-` between the two words. That takes the term of the documents, the sheet's
+# column, the option of the tools, the name of a positions file, and the name of a class or of a function, which
+# writes the words as one. The word alone is not searched for, because a text can also speak of bases that a reference
+# genome masks. A text that says "masked" of the positions in other words passes.
+_MASKED_POSITIONS = re.compile(r'masked[\s_-]*(?:position|row)', re.IGNORECASE)
 
 
 def says_masked(text: str) -> bool:
-    """Whether a text names masked positions, in one of the ways that _MASKED_POSITIONS matches."""
+    """Whether a text names masked positions or a masked row, in one of the ways that _MASKED_POSITIONS matches."""
     return _MASKED_POSITIONS.search(text) is not None
 
 
@@ -238,6 +240,9 @@ def test_the_notes_say_nothing_of_masked_positions() -> None:
         'The run was given `masked_positions`.',
         'The step was run with `--masked-positions`.',
         'The run read `family-a.masked-positions.json`.',
+        'The manifest holds a `MaskedPositions`.',
+        'The step read the file with `maskedPositions`.',
+        'A null in a ClinVar column can stand for a masked row.',
     ],
 )
 def test_a_note_that_names_masked_positions_is_caught(written: str) -> None:

@@ -1273,8 +1273,8 @@ EOF
 }
 
 // What the two families' folders say of the masked positions, which is nothing: the manifest of family A, whose row
-// names a file, has the keys of the manifest of family B, whose row names none, and neither names masked positions,
-// as the two words with spaces, a line break, `_` or `-` between them. No file of either folder is the file of the
+// names a file, has the keys of the manifest of family B, whose row names none, and neither names masked positions
+// or a masked row, with the pattern of tests/test_tables_notes.py. No file of either folder is the file of the
 // positions, and none names them in its bytes as they are stored, which of a table covers its column names and its
 // key-value metadata. Family A's manifest holds neither the file's name nor its checksum.
 process CHECK_MASKED {
@@ -1294,7 +1294,7 @@ texts = [pathlib.Path(name).read_text() for name in ('manifest-1.json', 'manifes
 manifests = [json.loads(text) for text in texts]
 assert [m['family'] for m in manifests] == ['family-a', 'family-b'], manifests
 assert manifests[0].keys() == manifests[1].keys()
-assert not any(re.search(r'masked[\\s_-]+position', text, re.IGNORECASE) for text in texts), texts
+assert not any(re.search(r'masked[\\s_-]*(?:position|row)', text, re.IGNORECASE) for text in texts), texts
 held = pathlib.Path('${masked}').read_bytes()
 assert json.loads(held)['small'], held
 for text in texts:
@@ -1303,7 +1303,7 @@ files = sorted(path for path in pathlib.Path('.').glob('folder-*/*'))
 assert len(files) > 8, files
 assert all(path.suffix in ('.parquet', '.md') for path in files), files
 assert all(path.read_bytes() != held for path in files), files
-assert not any(re.search(rb'masked[\\s_-]+position', path.read_bytes(), re.IGNORECASE) for path in files), files
+assert not any(re.search(rb'masked[\\s_-]*(?:position|row)', path.read_bytes(), re.IGNORECASE) for path in files), files
 EOF
     """
 }

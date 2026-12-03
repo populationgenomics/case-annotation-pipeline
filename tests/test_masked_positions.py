@@ -910,9 +910,9 @@ def test_a_folder_differs_from_that_of_a_run_without_the_file_in_the_emptied_val
     unlike = {path for path in was if was[path] != now[path]}
     assert unlike <= follow
     assert {path for path in follow if path[-1] == 'sha256'} <= unlike
-    # No file of the folder names masked positions, or holds the name or the checksum of the positions' file, in its
-    # bytes as they are stored. Of a table that covers its column names and its key-value metadata, and the comparison
-    # above its values. Each byte is read as one character, so that a table's bytes are a text to search.
+    # No file of the folder names masked positions or a masked row, or holds the name or the checksum of the positions'
+    # file, in its bytes as they are stored. Of a table that covers its column names and its key-value metadata, and
+    # the comparison above its values. Each byte is read as one character, so that a table's bytes are a text to search.
     marks = (positions.stem.encode(), _sha256(positions).encode())
     for name, content in given.items():
         assert not test_tables_notes.says_masked(content.decode('latin-1')), name

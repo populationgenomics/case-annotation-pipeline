@@ -507,7 +507,8 @@ def checkIds(family, proband) {
 // run starts, and an including pipeline's families come during the run. A structural-variant or copy-number VCF in a
 // run that was built without the steps of their union would reach FAMILY_TABLES with no annotation to read.
 def checkRecord(record, annotates_sv) {
-    // A family with fewer values would be read as one without what it lacks, and its tables would not be masked.
+    // A family with fewer values would be read as one without what it lacks, and its tables would keep ClinVar's values
+    // at its masked positions.
     if (record.size() != 8) {
         error("${record[0]}: a family is tuple(family, vcf, ped, proband, sv, cnv, repeats, masked), and this one has ${record.size()} values")
     }

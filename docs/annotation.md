@@ -955,8 +955,8 @@ All of these counts come from the sequencing data of one family, since the singl
 shares can differ for another family. They also say nothing of an rsID as a key. An index of the literature can list the
 papers on a variant by its rsID, and a newly minted rsID says that someone reported the variant
 ([Dated sources](#dated-sources)). A run with masked positions hides neither, because the rule covers ClinVar's values
-alone. Whoever serves live lookups to a reader of the tables has to mask them by position, and whoever serves a search
-of the literature has to decide what it returns for an rsID.
+alone. Whoever serves live lookups to a reader of the tables has to mask those lookups by position, and whoever serves a
+search of the literature has to decide what it returns for an rsID.
 
 A family's folder carries no mark of the file. It holds the same files as the folder of a run without the file, its
 tables have the same columns and the same key-value metadata, and its manifest has the same keys. The manifest's values
