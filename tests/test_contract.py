@@ -303,8 +303,47 @@ def test_the_workflow_gives_the_file_of_the_masked_positions_to_the_two_steps_th
         assert given.masked_positions == pathlib.Path('positions.json')
     # The manifest has no key of the column's name, and its schema says nothing of masked positions at any depth.
     assert contract.MASKED not in contract.manifest_schema()['properties']
-    assert not test_tables_notes.says_masked(json.dumps(contract.manifest_schema()))
-    assert not test_tables_notes.says_masked(contract.files()['examples/manifest.json'])
+    assert not _says_masked(contract.manifest_schema())
+    assert not _says_masked(json.loads(contract.files()['examples/manifest.json']))
+
+
+def _strings(value: object) -> Iterator[str]:
+    """Every key and every string of a JSON value at any depth, as the value holds them.
+
+    The value's JSON text would not do for a search: it writes a line break inside a string as a backslash and an n,
+    and a description of the schema is a docstring, whose lines can break between two words.
+    """
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, held in value.items():
+            yield key
+            yield from _strings(held)
+    elif isinstance(value, list):
+        for held in value:
+            yield from _strings(held)
+
+
+def _says_masked(value: object) -> bool:
+    """Whether a key or a string of a JSON value names masked positions (test_tables_notes.says_masked)."""
+    return any(test_tables_notes.says_masked(text) for text in _strings(value))
+
+
+@pytest.mark.parametrize(
+    'schema',
+    [
+        {'properties': {'masked_positions': {'type': 'string'}}},
+        {'$defs': {'MaskedPositions': {'type': 'object'}}},
+        {'$defs': {'Family': {'required': ['family', 'masked_positions']}}},
+        {
+            '$defs': {
+                'Family': {'description': 'A family as a run was given it, with the file of its masked\npositions.'}
+            }
+        },
+    ],
+)
+def test_a_schema_that_names_masked_positions_at_any_depth_is_caught(schema: dict[str, Any]) -> None:
+    assert _says_masked(schema)
 
 
 def test_the_example_sheet_meets_the_sheets_rules() -> None:
