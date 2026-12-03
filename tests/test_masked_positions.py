@@ -12,8 +12,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import test_family_tables
+import test_tables_notes
 
-from case_annotation import annotation_tables, blinded_positions, cli, family_tables, sv_annotation, sv_sites
+from case_annotation import annotation_tables, cli, family_tables, masked_positions, sv_annotation, sv_sites
 
 # Everything here is invented: the alleles, the records of ClinVar, the dbSNP ids and the positions.
 
@@ -23,7 +24,7 @@ _PRIMARY = family_tables.PRIMARY
 def _file(
     path: pathlib.Path, small: Sequence[tuple[str, int, int]] = (), structural: Sequence[tuple[str, int, int]] = ()
 ) -> pathlib.Path:
-    """A file of blinded positions with these intervals, each as its chromosome, its first and its last base."""
+    """A file of masked positions with these intervals, each as its chromosome, its first and its last base."""
 
     def entries(intervals: Sequence[tuple[str, int, int]]) -> list[dict[str, Any]]:
         return [{'chrom': chrom, 'start': start, 'end': end} for chrom, start, end in intervals]
@@ -43,7 +44,7 @@ def _file(
 
 def test_a_file_gives_the_intervals_of_its_two_lists(tmp_path: pathlib.Path) -> None:
     path = _file(tmp_path / 'positions.json', small=[('chr1', 100, 100), ('chrX', 7, 9)], structural=[('chrM', 1, 50)])
-    positions = blinded_positions.read(path, _PRIMARY)
+    positions = masked_positions.read(path, _PRIMARY)
     assert [(i.chrom, i.start, i.end) for i in positions.small] == [('chr1', 100, 100), ('chrX', 7, 9)]
     assert [(i.chrom, i.start, i.end) for i in positions.structural] == [('chrM', 1, 50)]
     assert [(kind, place) for kind, place, _interval in positions.entries()] == [
@@ -54,7 +55,7 @@ def test_a_file_gives_the_intervals_of_its_two_lists(tmp_path: pathlib.Path) -> 
 
 
 def test_a_file_without_an_entry_is_read(tmp_path: pathlib.Path) -> None:
-    positions = blinded_positions.read(_file(tmp_path / 'positions.json'), _PRIMARY)
+    positions = masked_positions.read(_file(tmp_path / 'positions.json'), _PRIMARY)
     assert (positions.small, positions.structural) == ((), ())
 
 
@@ -71,9 +72,9 @@ def _with(key: str, value: object) -> dict[str, Any]:
 
 
 _REFUSED_FILES: Mapping[str, tuple[str, str]] = {
-    'text that is no JSON': ('chr1\t100\t100\n', 'not a file of blinded positions'),
-    'a list in place of the object': (json.dumps([_GOOD]), 'not a file of blinded positions'),
-    'lists nested deeper than a reader of JSON follows': ('[' * 100_000, 'not a file of blinded positions'),
+    'text that is no JSON': ('chr1\t100\t100\n', 'not a file of masked positions'),
+    'a list in place of the object': (json.dumps([_GOOD]), 'not a file of masked positions'),
+    'lists nested deeper than a reader of JSON follows': ('[' * 100_000, 'not a file of masked positions'),
     'another assembly': (json.dumps(_with('assembly', 'GRCh37')), 'assembly'),
     'no assembly': (json.dumps({k: v for k, v in _GOOD.items() if k != 'assembly'}), 'assembly'),
     'other coordinates': (json.dumps(_with('coordinates', '0-based, half-open')), 'coordinates'),
@@ -121,16 +122,16 @@ _REFUSED_FILES: Mapping[str, tuple[str, str]] = {
 
 
 @pytest.mark.parametrize('case', _REFUSED_FILES)
-def test_a_file_that_is_not_one_of_blinded_positions_is_refused(tmp_path: pathlib.Path, case: str) -> None:
+def test_a_file_that_is_not_one_of_masked_positions_is_refused(tmp_path: pathlib.Path, case: str) -> None:
     text, message = _REFUSED_FILES[case]
     path = tmp_path / 'positions.json'
     path.write_text(text)
     with pytest.raises(ValueError, match=message) as refused:
-        blinded_positions.read(path, _PRIMARY)
+        masked_positions.read(path, _PRIMARY)
     assert str(path) in str(refused.value)
     # The good file, which each case changes in one place, is read.
     path.write_text(json.dumps(_GOOD))
-    blinded_positions.read(path, _PRIMARY)
+    masked_positions.read(path, _PRIMARY)
 
 
 # ---- the rows of variants ----
@@ -166,14 +167,14 @@ def _known(tag: str) -> dict[str, Any]:
 
 def test_the_invented_values_fill_every_column_that_an_entry_empties() -> None:
     known = _known('x')
-    assert set(known) == {*blinded_positions.VARIANTS_COLUMNS, 'rsids'}
+    assert set(known) == {*masked_positions.VARIANTS_COLUMNS, 'rsids'}
     assert all(value is not None for value in known.values())
     # The ClinVar columns alone: an allele keeps its dbSNP ids.
-    assert set(blinded_positions.VARIANTS_COLUMNS) == {
+    assert set(masked_positions.VARIANTS_COLUMNS) == {
         name for name in annotation_tables.VARIANTS.names if name.startswith('clinvar_')
     }
-    assert len(blinded_positions.VARIANTS_COLUMNS) == 10
-    assert set(blinded_positions.SV_COLUMNS) == {
+    assert len(masked_positions.VARIANTS_COLUMNS) == 10
+    assert set(masked_positions.SV_COLUMNS) == {
         name for name in sv_annotation.COLUMNS.names if name.startswith('clinvar_')
     }
 
@@ -360,18 +361,18 @@ def test_an_entry_of_a_small_variant_empties_the_alleles_whose_footprint_shares_
     inputs = _family(tmp_path)
     _assemble(inputs, output=tmp_path / 'plain')
     manifest = _assemble(
-        inputs, output=tmp_path / 'blinded', blinded=_file(tmp_path / 'positions.json', small=[interval])
+        inputs, output=tmp_path / 'masked', masked=_file(tmp_path / 'positions.json', small=[interval])
     )
-    assert _emptied(tmp_path / 'blinded' / 'variants.parquet', 'variant_id', blinded_positions.VARIANTS_COLUMNS) == (
+    assert _emptied(tmp_path / 'masked' / 'variants.parquet', 'variant_id', masked_positions.VARIANTS_COLUMNS) == (
         reached
     )
     assert reached <= set(_FAMILY)
     # Every other value of every row is the one of a run without the file, and so is every other table.
-    plain, blinded = (pq.read_table(tmp_path / run / 'variants.parquet') for run in ('plain', 'blinded'))
-    assert plain.drop_columns(list(blinded_positions.VARIANTS_COLUMNS)).equals(
-        blinded.drop_columns(list(blinded_positions.VARIANTS_COLUMNS))
+    plain, masked = (pq.read_table(tmp_path / run / 'variants.parquet') for run in ('plain', 'masked'))
+    assert plain.drop_columns(list(masked_positions.VARIANTS_COLUMNS)).equals(
+        masked.drop_columns(list(masked_positions.VARIANTS_COLUMNS))
     )
-    kept = [row for row in blinded.to_pylist() if row['variant_id'] not in reached]
+    kept = [row for row in masked.to_pylist() if row['variant_id'] not in reached]
     assert kept == [row for row in plain.to_pylist() if row['variant_id'] not in reached]
     assert all(row['clinvar_accession'] == f'VCV-{row["variant_id"]}' for row in kept)
     assert manifest.alleles == len(_FAMILY)
@@ -447,7 +448,7 @@ def test_the_rule_takes_every_pair_that_begins_at_one_base_or_shares_a_base_of_r
         ),
     )
     taken = set(
-        con.sql(f'SELECT e.shape, a.shape, a.pos FROM a JOIN e ON {blinded_positions._SHARES_A_BASE}').fetchall()  # noqa: S608 (a condition of the package's own)
+        con.sql(f'SELECT e.shape, a.shape, a.pos FROM a JOIN e ON {masked_positions._SHARES_A_BASE}').fetchall()  # noqa: S608 (a condition of the package's own)
     )
 
     def spans(pos: int, ref: str) -> range:
@@ -497,8 +498,8 @@ def test_the_rule_takes_every_pair_that_begins_at_one_base_or_shares_a_base_of_r
 def test_an_entry_of_a_structural_variant_empties_no_row_of_variants(tmp_path: pathlib.Path) -> None:
     inputs = _family(tmp_path)
     over_everything = [(chrom, 1, 10_000) for chrom in ('chr1', 'chr2', 'chr10', 'chrX')]
-    _assemble(inputs, blinded=_file(tmp_path / 'positions.json', structural=over_everything))
-    assert _emptied(tmp_path / 'out' / 'variants.parquet', 'variant_id', blinded_positions.VARIANTS_COLUMNS) == set()
+    _assemble(inputs, masked=_file(tmp_path / 'positions.json', structural=over_everything))
+    assert _emptied(tmp_path / 'out' / 'variants.parquet', 'variant_id', masked_positions.VARIANTS_COLUMNS) == set()
 
 
 def _sha256(path: pathlib.Path) -> str:
@@ -516,17 +517,17 @@ def _folder(path: pathlib.Path) -> dict[str, bytes]:
     return {file.name: file.read_bytes() for file in path.iterdir()}
 
 
-def test_a_blinded_table_is_the_file_of_a_union_that_never_had_the_records(tmp_path: pathlib.Path) -> None:
+def test_a_masked_table_is_the_file_of_a_union_that_never_had_the_records(tmp_path: pathlib.Path) -> None:
     entries = [interval for interval, _reached in _REACHED.values()]
     reached = set().union(*(reached for _interval, reached in _REACHED.values()))
     (tmp_path / 'with').mkdir()
     (tmp_path / 'without').mkdir()
-    blinded = _assemble(_family(tmp_path / 'with'), blinded=_file(tmp_path / 'positions.json', small=entries))
+    masked = _assemble(_family(tmp_path / 'with'), masked=_file(tmp_path / 'positions.json', small=entries))
     never = _assemble(_family(tmp_path / 'without', without_records=reached))
     # The same bytes: data pages, dictionaries, statistics, Bloom filters and metadata.
-    assert {t.table: t.sha256 for t in blinded.tables} == {t.table: t.sha256 for t in never.tables}
+    assert {t.table: t.sha256 for t in masked.tables} == {t.table: t.sha256 for t in never.tables}
     path = tmp_path / 'with' / 'out' / 'variants.parquet'
-    assert _sha256(path) == next(t.sha256 for t in blinded.tables if t.table == 'variants')
+    assert _sha256(path) == next(t.sha256 for t in masked.tables if t.table == 'variants')
     # Nothing that a reader gets from the file names an emptied record, and the kept ones are there.
     read = _everything(path)
     kept = set(_FAMILY) - reached
@@ -537,13 +538,13 @@ def test_a_blinded_table_is_the_file_of_a_union_that_never_had_the_records(tmp_p
     for allele in kept:
         assert all(tag in read for tag in (f'VCV-{allele}', f'VCV-other-{allele}', f'rs-{allele}', f'pmid-{allele}'))
     # The two manifests are the same, key for key.
-    assert blinded == never
+    assert masked == never
 
 
 def test_a_file_without_an_entry_leaves_the_folder_as_a_run_without_a_file_writes_it(tmp_path: pathlib.Path) -> None:
     inputs = _family(tmp_path)
     plain = _assemble(inputs, output=tmp_path / 'plain')
-    empty = _assemble(inputs, output=tmp_path / 'empty', blinded=_file(tmp_path / 'positions.json'))
+    empty = _assemble(inputs, output=tmp_path / 'empty', masked=_file(tmp_path / 'positions.json'))
     assert plain == empty
     assert _folder(tmp_path / 'plain') == _folder(tmp_path / 'empty')
 
@@ -556,8 +557,8 @@ def test_the_manifest_holds_nothing_of_the_file(tmp_path: pathlib.Path) -> None:
         small=[('chr1', 100, 100), ('chr10', 77_777, 77_777)],
         structural=[('chr2', 88_888, 99_999)],
     )
-    _assemble(inputs, output=tmp_path / 'one', blinded=one)
-    _assemble(inputs, output=tmp_path / 'three', blinded=three)
+    _assemble(inputs, output=tmp_path / 'one', masked=one)
+    _assemble(inputs, output=tmp_path / 'three', masked=three)
     manifests = [(tmp_path / run / 'manifest.json').read_text() for run in ('one', 'three')]
     # Two files that empty the same rows give the same manifest: nothing in it depends on the file's name, on its
     # size, on its bytes or on how many entries it holds.
@@ -579,11 +580,11 @@ def test_the_union_and_another_familys_tables_keep_what_one_familys_file_empties
     before = [_sha256(path) for path in union]
     positions = _file(tmp_path / 'positions.json', small=[('chr1', 100, 100)])
     # Two families of one union that hold the same alleles: one with a file, and one without.
-    _assemble(inputs, output=tmp_path / 'with', blinded=positions)
+    _assemble(inputs, output=tmp_path / 'with', masked=positions)
     _assemble(inputs, output=tmp_path / 'without')
     assert [_sha256(path) for path in union] == before
-    assert _emptied(tmp_path / 'with' / 'variants.parquet', 'variant_id', blinded_positions.VARIANTS_COLUMNS)
-    assert not _emptied(tmp_path / 'without' / 'variants.parquet', 'variant_id', blinded_positions.VARIANTS_COLUMNS)
+    assert _emptied(tmp_path / 'with' / 'variants.parquet', 'variant_id', masked_positions.VARIANTS_COLUMNS)
+    assert not _emptied(tmp_path / 'without' / 'variants.parquet', 'variant_id', masked_positions.VARIANTS_COLUMNS)
 
 
 def test_the_step_logs_how_many_rows_each_entry_reached_and_an_entry_that_reached_none_is_no_error(
@@ -592,21 +593,21 @@ def test_the_step_logs_how_many_rows_each_entry_reached_and_an_entry_that_reache
     positions = _file(
         tmp_path / 'positions.json', small=[('chr1', 100, 100), ('chr1', 5000, 5000)], structural=[('chr2', 1, 900)]
     )
-    _assemble(_family(tmp_path), blinded=positions)
+    _assemble(_family(tmp_path), masked=positions)
     # An entry by its list and its place in it, and no position.
     assert capsys.readouterr().out.splitlines() == [
-        'blinded positions: small[0]: variants 7',
-        'blinded positions: small[1]: variants 0',
-        'blinded positions: structural[0]: no table that it could reach',
+        'masked positions: small[0]: variants 7',
+        'masked positions: small[1]: variants 0',
+        'masked positions: structural[0]: no table that it could reach',
     ]
     (tmp_path / 'again').mkdir()
     _assemble(_family(tmp_path / 'again'))
     assert capsys.readouterr().out == ''
 
 
-def test_a_blinded_row_keeps_its_dbsnp_ids(tmp_path: pathlib.Path) -> None:
+def test_a_masked_row_keeps_its_dbsnp_ids(tmp_path: pathlib.Path) -> None:
     inputs = _family(tmp_path)
-    _assemble(inputs, blinded=_file(tmp_path / 'positions.json', small=[interval for interval, _ in _REACHED.values()]))
+    _assemble(inputs, masked=_file(tmp_path / 'positions.json', small=[interval for interval, _ in _REACHED.values()]))
     rows = pq.read_table(tmp_path / 'out' / 'variants.parquet').to_pylist()
     emptied = [row for row in rows if row['clinvar_records'] is None]
     assert len(emptied) > 10
@@ -616,8 +617,8 @@ def test_a_blinded_row_keeps_its_dbsnp_ids(tmp_path: pathlib.Path) -> None:
 def test_a_run_that_did_not_name_clinvar_has_no_column_to_empty(tmp_path: pathlib.Path) -> None:
     inputs = _family(tmp_path, without_records=_FAMILY, sources=('Ensembl', 'dbSNP'))
     positions = _file(tmp_path / 'positions.json', small=[('chr1', 100, 100)])
-    manifest = _assemble(inputs, blinded=positions)
-    assert set(blinded_positions.VARIANTS_COLUMNS) <= set(manifest.omitted_columns)
+    manifest = _assemble(inputs, masked=positions)
+    assert set(masked_positions.VARIANTS_COLUMNS) <= set(manifest.omitted_columns)
     rows = pq.read_table(tmp_path / 'out' / 'variants.parquet').to_pylist()
     assert all(row['rsids'] for row in rows)
 
@@ -625,8 +626,8 @@ def test_a_run_that_did_not_name_clinvar_has_no_column_to_empty(tmp_path: pathli
 def test_a_malformed_file_stops_the_step_before_it_writes_a_folder(tmp_path: pathlib.Path) -> None:
     inputs = _family(tmp_path)
     (tmp_path / 'positions.json').write_text('{"assembly": "GRCh38"}')
-    with pytest.raises(ValueError, match='not a file of blinded positions'):
-        _assemble(inputs, blinded=tmp_path / 'positions.json')
+    with pytest.raises(ValueError, match='not a file of masked positions'):
+        _assemble(inputs, masked=tmp_path / 'positions.json')
     assert not inputs['output'].exists()
 
 
@@ -731,19 +732,19 @@ def test_an_entry_empties_the_clinvar_columns_of_the_records_it_reaches(tmp_path
     entries, reached = _REACHED_RECORDS[case]
     inputs = test_family_tables._inputs(tmp_path) | _larger(tmp_path)
     _assemble(inputs, output=tmp_path / 'plain')
-    _assemble(inputs, output=tmp_path / 'blinded', blinded=_file(tmp_path / 'positions.json', **entries))
-    plain, blinded = (pq.read_table(tmp_path / run / 'sv.parquet') for run in ('plain', 'blinded'))
-    columns = list(blinded_positions.SV_COLUMNS)
+    _assemble(inputs, output=tmp_path / 'masked', masked=_file(tmp_path / 'positions.json', **entries))
+    plain, masked = (pq.read_table(tmp_path / run / 'sv.parquet') for run in ('plain', 'masked'))
+    columns = list(masked_positions.SV_COLUMNS)
     with_records = {row['sv_id'] for row in plain.to_pylist() if row['clinvar_records'] is not None}
     assert with_records == _WITH_RECORDS
-    kept = {row['sv_id'] for row in blinded.to_pylist() if row['clinvar_records'] is not None}
+    kept = {row['sv_id'] for row in masked.to_pylist() if row['clinvar_records'] is not None}
     assert with_records - kept == reached
     # A reached record holds a null in each of the eight columns, and every other value is as without the file.
-    for row in blinded.to_pylist():
+    for row in masked.to_pylist():
         if row['sv_id'] in reached:
             assert all(row[column] is None for column in columns), row
-    assert plain.drop_columns(columns).equals(blinded.drop_columns(columns))
-    assert [r for r in blinded.to_pylist() if r['sv_id'] not in reached] == [
+    assert plain.drop_columns(columns).equals(masked.drop_columns(columns))
+    assert [r for r in masked.to_pylist() if r['sv_id'] not in reached] == [
         r for r in plain.to_pylist() if r['sv_id'] not in reached
     ]
 
@@ -770,14 +771,14 @@ def test_an_entry_is_compared_with_the_interval_that_the_annotator_annotated_whe
     inputs = test_family_tables._inputs(tmp_path) | test_family_tables._larger(
         tmp_path, annotated=_with_records(begins=_BEGINS)
     )
-    _assemble(inputs, blinded=_file(tmp_path / 'positions.json', structural=[interval]))
+    _assemble(inputs, masked=_file(tmp_path / 'positions.json', structural=[interval]))
     rows = {row['sv_id']: row for row in pq.read_table(tmp_path / 'out' / 'sv.parquet').to_pylist()}
     assert (rows['inv:DEL:1']['annotated_pos'], rows['inv:DEL:1']['annotated_end_pos']) == (2000, 5000)
     assert (rows['inv:CNV:1']['annotated_pos'], rows['inv:CNV:1']['annotated_end_pos']) == (None, 15_000)
     assert _WITH_RECORDS - {sv_id for sv_id, row in rows.items() if row['clinvar_records'] is not None} == reached
 
 
-def test_a_blinded_sv_table_is_the_file_of_an_annotation_that_never_had_the_records(tmp_path: pathlib.Path) -> None:
+def test_a_masked_sv_table_is_the_file_of_an_annotation_that_never_had_the_records(tmp_path: pathlib.Path) -> None:
     reached = {'inv:DEL:1', 'inv:LOSS:1', 'inv:CNV:1', 'inv:INS:1', 'inv:DEL:2'}
     positions = _file(
         tmp_path / 'positions.json',
@@ -786,11 +787,11 @@ def test_a_blinded_sv_table_is_the_file_of_an_annotation_that_never_had_the_reco
     )
     (tmp_path / 'with').mkdir()
     (tmp_path / 'without').mkdir()
-    blinded = _assemble(test_family_tables._inputs(tmp_path / 'with') | _larger(tmp_path / 'with'), blinded=positions)
+    masked = _assemble(test_family_tables._inputs(tmp_path / 'with') | _larger(tmp_path / 'with'), masked=positions)
     never = _assemble(test_family_tables._inputs(tmp_path / 'without') | _larger(tmp_path / 'without', without=reached))
     # The insertion is a row of variants too, which the file empties in the first run and the second does not.
     tables = ('sv', 'sv_transcripts', 'transcripts', 'repeats', 'roh', 'upd')
-    assert {t.table: t.sha256 for t in blinded.tables if t.table in tables} == {
+    assert {t.table: t.sha256 for t in masked.tables if t.table in tables} == {
         t.table: t.sha256 for t in never.tables if t.table in tables
     }
     read = _everything(tmp_path / 'with' / 'out' / 'sv.parquet')
@@ -806,10 +807,10 @@ def test_the_step_logs_the_rows_of_both_tables_that_an_entry_reached(
     tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     positions = _file(tmp_path / 'positions.json', small=[('chr10', 7, 7)], structural=[('chr1', 1001, 5000)])
-    _assemble(test_family_tables._inputs(tmp_path) | _larger(tmp_path), blinded=positions)
+    _assemble(test_family_tables._inputs(tmp_path) | _larger(tmp_path), masked=positions)
     assert capsys.readouterr().out.splitlines() == [
-        'blinded positions: small[0]: variants 1, sv 1',
-        'blinded positions: structural[0]: sv 1',
+        'masked positions: small[0]: variants 1, sv 1',
+        'masked positions: structural[0]: sv 1',
     ]
 
 
@@ -818,8 +819,8 @@ def test_a_run_that_did_not_name_clinvar_has_no_column_of_sv_to_empty(tmp_path: 
     inputs = test_family_tables._inputs(tmp_path, info=test_family_tables._info(*sources))
     larger = test_family_tables._larger(tmp_path, sources=sources)
     positions = _file(tmp_path / 'positions.json', structural=[('chr1', 1001, 5000)])
-    manifest = _assemble(inputs | larger, blinded=positions)
-    assert set(blinded_positions.SV_COLUMNS) <= set(manifest.sv_omitted_columns)
+    manifest = _assemble(inputs | larger, masked=positions)
+    assert set(masked_positions.SV_COLUMNS) <= set(manifest.sv_omitted_columns)
 
 
 def test_a_file_without_an_entry_leaves_the_folder_of_a_family_with_larger_variants_as_it_is(
@@ -827,7 +828,7 @@ def test_a_file_without_an_entry_leaves_the_folder_of_a_family_with_larger_varia
 ) -> None:
     inputs = test_family_tables._inputs(tmp_path) | _larger(tmp_path)
     _assemble(inputs, output=tmp_path / 'plain')
-    _assemble(inputs, output=tmp_path / 'empty', blinded=_file(tmp_path / 'positions.json'))
+    _assemble(inputs, output=tmp_path / 'empty', masked=_file(tmp_path / 'positions.json'))
     # The records' annotation goes through a view of its own in a run with a file, and sv has the same bytes.
     assert 'sv.parquet' in _folder(tmp_path / 'plain')
     assert _folder(tmp_path / 'plain') == _folder(tmp_path / 'empty')
@@ -864,13 +865,13 @@ def test_a_folder_differs_from_that_of_a_run_without_the_file_in_the_emptied_val
         structural=[('chr1', 1001, 5000)],
     )
     _assemble(inputs, output=tmp_path / 'without')
-    _assemble(inputs, output=tmp_path / 'with', blinded=positions)
+    _assemble(inputs, output=tmp_path / 'with', masked=positions)
     without, given = _folder(tmp_path / 'without'), _folder(tmp_path / 'with')
     # The two tables that an entry empties values of, each with its key, the columns that an entry empties and the
     # rows that the entries reach.
     emptied = {
-        'variants': ('variant_id', blinded_positions.VARIANTS_COLUMNS, {'chr1-5-C-T', 'chr10-7-G-GA'}),
-        'sv': ('sv_id', blinded_positions.SV_COLUMNS, {'inv:DEL:1', 'inv:INS:1'}),
+        'variants': ('variant_id', masked_positions.VARIANTS_COLUMNS, {'chr1-5-C-T', 'chr10-7-G-GA'}),
+        'sv': ('sv_id', masked_positions.SV_COLUMNS, {'inv:DEL:1', 'inv:INS:1'}),
     }
     # The same files, and every file but the two tables and the manifest with the same bytes, the notes among them.
     assert without.keys() == given.keys()
@@ -909,11 +910,12 @@ def test_a_folder_differs_from_that_of_a_run_without_the_file_in_the_emptied_val
     unlike = {path for path in was if was[path] != now[path]}
     assert unlike <= follow
     assert {path for path in follow if path[-1] == 'sha256'} <= unlike
-    # No file of the folder holds the word, or the name or the checksum of the positions' file, in its bytes as they
-    # are stored. Of a table that covers its column names and its key-value metadata, and the comparison above its
-    # values.
-    marks = (b'blind', positions.stem.encode(), _sha256(positions).encode())
+    # No file of the folder names masked positions, or holds the name or the checksum of the positions' file, in its
+    # bytes as they are stored. Of a table that covers its column names and its key-value metadata, and the comparison
+    # above its values. Each byte is read as one character, so that a table's bytes are a text to search.
+    marks = (positions.stem.encode(), _sha256(positions).encode())
     for name, content in given.items():
+        assert not test_tables_notes.says_masked(content.decode('latin-1')), name
         assert not any(mark in content.lower() for mark in marks), name
 
 
@@ -925,11 +927,11 @@ def test_the_commands_take_the_file_and_the_check_refuses_one_that_is_malformed(
     positions = _file(tmp_path / 'positions.json', small=[('chr1', 100, 100)])
     check = [*test_family_tables._check_command(inputs), '--proband', 'S3']
     cli.main(check)
-    cli.main([*check, '--blinded-positions', str(positions)])
-    tables = [*test_family_tables._tables_command(inputs), '--proband', 'S3', '--blinded-positions', str(positions)]
+    cli.main([*check, '--masked-positions', str(positions)])
+    tables = [*test_family_tables._tables_command(inputs), '--proband', 'S3', '--masked-positions', str(positions)]
     cli.main(tables)
-    assert _emptied(inputs['output'] / 'variants.parquet', 'variant_id', blinded_positions.VARIANTS_COLUMNS)
+    assert _emptied(inputs['output'] / 'variants.parquet', 'variant_id', masked_positions.VARIANTS_COLUMNS)
     other = tmp_path / 'other.json'
     other.write_text(json.dumps(_with('assembly', 'GRCh37')))
-    with pytest.raises(ValueError, match='not a file of blinded positions'):
-        cli.main([*check, '--blinded-positions', str(other)])
+    with pytest.raises(ValueError, match='not a file of masked positions'):
+        cli.main([*check, '--masked-positions', str(other)])

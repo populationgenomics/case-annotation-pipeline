@@ -1629,7 +1629,7 @@ A query on these columns has to allow for the following.
   three of the 80,739 such records of one table, and `clinvar_other_alleles` holds every other record that it lists on
   the allele, the best reviewed first. An allele without one has no list. An allele can have such records and none of
   its own, and `clinvar_classification` is then null. Illumina states neither of the two rules, and
-  [Blinded positions](annotation.md#blinded-positions) gives the counts behind both.
+  [Masked positions](annotation.md#masked-positions) gives the counts behind both.
 - `ref_allele` and `alt_allele` are spelt as the Annotator spells them. Illumina trims the alleles of a ClinVar record,
   and its example of an insertion has `-` as the reference allele. They do not compare with `ref` and `alt` of
   `variants`, which keep the base before an insertion or a deletion.
@@ -1638,7 +1638,7 @@ A query on these columns has to allow for the following.
 - `clinvar_last_updated`, `clinvar_pubmed_ids` and `clinvar_other_alleles` are `clinvar_` columns, so a run without
   ClinVar leaves them out with the others.
 - A null in a `clinvar_` column means that the run's version of the source holds no record, or that the run was given
-  the row's position as a blinded one ([Blinded positions](annotation.md#blinded-positions)). Nothing in the folder says
+  the row's position as a masked one ([Masked positions](annotation.md#masked-positions)). Nothing in the folder says
   which of the two it is, or whether the run was given such positions at all.
 
 The following was measured on the Annotator's output for one whole genome with catalog `202610`. Illumina states none of
@@ -1757,8 +1757,8 @@ by_rsid = con.sql(
 
 As for `hgnc_ids`, the query reads the whole column, which is larger here and takes about a quarter of a second
 ([How fast](#how-fast)). A family whose run did not name dbSNP has no `rsids` column, and the query fails: the manifest
-lists the column under `omitted_columns`. An allele keeps its ids at a blinded position
-([Blinded positions](annotation.md#blinded-positions)).
+lists the column under `omitted_columns`. An allele keeps its ids at a masked position
+([Masked positions](annotation.md#masked-positions)).
 
 ### Rare damaging variants in the proband
 
@@ -2822,9 +2822,8 @@ clinvar_overlapping = con.sql(
 
 A record at an overlap near 1 is nearly this variant, and one near 0.5 is a variant twice or half its size. A record of
 a small variant's own allele has no overlap and comes last. In a folder whose run did not name ClinVar, `sv` has no
-`clinvar_` column and the query fails, as a query on `variants` does. A record at a blinded position lacks the ClinVar
-records that overlap it, as an allele of `variants` lacks its own
-([Blinded positions](annotation.md#blinded-positions)).
+`clinvar_` column and the query fails, as a query on `variants` does. A record at a masked position lacks the ClinVar
+records that overlap it, as an allele of `variants` lacks its own ([Masked positions](annotation.md#masked-positions)).
 
 ### Recessive: a small variant and a deletion in one gene
 

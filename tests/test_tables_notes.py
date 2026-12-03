@@ -202,13 +202,36 @@ def test_a_link_out_of_the_notes_is_caught(written: str) -> None:
     assert links_out(f'{NOTES}\nSee {written}.\n')
 
 
-def says_blinded(text: str) -> bool:
-    """Whether a text says anything of blinded positions, in whatever case."""
-    return 'blind' in text.lower()
+# How a text names masked positions: the two words in whatever case, with spaces, a line break, `_` or `-` between
+# them. That is the term of the documents, the sheet's column, the option of the tools and the name of a positions
+# file. The word alone is not searched for, because a text can also speak of bases that a reference genome masks.
+_MASKED_POSITIONS = re.compile(r'masked[\s_-]+position', re.IGNORECASE)
 
 
-def test_the_notes_say_nothing_of_blinded_positions() -> None:
-    # The notes go into every family's folder, and no file of a folder says anything of blinded positions
-    # (docs/annotation.md, Blinded positions).
-    assert not says_blinded(NOTES)
-    assert says_blinded(f'{NOTES}\n- A null in a ClinVar column can stand for a value at a Blinded position.\n')
+def says_masked(text: str) -> bool:
+    """Whether a text names masked positions, in one of the ways that _MASKED_POSITIONS matches."""
+    return _MASKED_POSITIONS.search(text) is not None
+
+
+def test_the_notes_say_nothing_of_masked_positions() -> None:
+    # The notes go into every family's folder, and no file of a folder says anything of masked positions
+    # (docs/annotation.md, Masked positions).
+    assert not says_masked(NOTES)
+
+
+@pytest.mark.parametrize(
+    'written',
+    [
+        'A null in a ClinVar column can stand for a value at a Masked position.',
+        'A null in a ClinVar column can stand for a value at one of the masked\n  positions.',
+        'The run was given `masked_positions`.',
+        'The step was run with `--masked-positions`.',
+        'The run read `family-a.masked-positions.json`.',
+    ],
+)
+def test_a_note_that_names_masked_positions_is_caught(written: str) -> None:
+    assert says_masked(f'{NOTES}\n- {written}\n')
+
+
+def test_a_note_on_the_bases_that_a_reference_masks_is_not_taken_for_one_on_masked_positions() -> None:
+    assert not says_masked(f'{NOTES}\n- A call at a position of masked bases of the reference has `N` as `ref`.\n')
