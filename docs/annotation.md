@@ -1326,9 +1326,9 @@ are: the manifest lists them in `omitted_columns`, and a query that reads one fa
 
 - The scores are in `variants` alone. Illumina's files give the scores of an allele for each gene that it lies in, and
   an echtvar archive holds one set of values for an allele. A column therefore holds the highest score of its kind over
-  the allele's genes, with the distance of that score, and of two equal scores the one with the greater distance. The
-  `spliceai2_` columns of `transcripts` join the entries of a gene by the same rule. The tables do not say which gene a
-  score of SpliceAI 1.3 is of.
+  the allele's genes, with the distance of that score, and of two equal scores the one with the greater signed distance.
+  The `spliceai2_` columns of `transcripts` join the entries of a gene by the same rule. The tables do not say which
+  gene a score of SpliceAI 1.3 is of.
 - The files hold the substitutions of one base, the insertions of one base and the deletions of one to four bases within
   the genes of GENCODE v24's canonical transcripts, on chr1 to chr22, chrX and chrY. Every other allele has no value in
   any of the nine columns: an allele outside those genes, a longer insertion or deletion, and an allele on chrM.
@@ -1374,7 +1374,7 @@ of the four scores, and the four scores and distances under the files' names. Th
 ways.
 
 - An allele in several genes has a record for each gene, and the conversion writes one for the allele: of each kind the
-  highest score with its distance, and of two equal scores the one with the greater distance.
+  highest score with its distance, and of two equal scores the one with the greater signed distance, so 12 and not -40.
 - A record whose REF is not the reference's sequence at its position is left out. echtvar matches an allele by position,
   REF and ALT, and a normalised VCF has no allele with such a REF.
 - The indel file holds an insertion or a deletion in a repeat at every position where it can be written, and the scores
@@ -1385,7 +1385,9 @@ ways.
 
 Among the first million records of each file, 2,253 records of the SNV file and 6,976 of the indel file had a REF that
 is not the reference's, and 270,333 records of the indel file were not left-aligned. The two million records gave
-1,670,983 alleles. `--counts` writes a chromosome's counts as JSON.
+1,670,983 alleles. `--counts` writes a chromosome's counts as JSON. They are the only sign of a reference of another
+assembly: most substitutions then have a REF that is not the reference's base, and the conversion leaves them out
+without stopping.
 
 The conversion stops at a record that is not what the files hold:
 
@@ -1395,6 +1397,7 @@ The conversion stops at a record that is not what the files hold:
 - an INFO column that is not one entry of four scores with two decimals and four distances, or an entry of another
   allele than the record's ALT
 - a score outside 0 to 1, or a distance of more than 50 bases
+- a REF that ends after the last base of the chromosome in the reference
 
 ### Building the archive of SpliceAI 1.3's scores
 
@@ -1419,7 +1422,9 @@ echtvar encode spliceai1.zip spliceai1.json spliceai1.chr{1..22}.bcf spliceai1.c
 compares each record's REF with it, and the VCF's header declares its primary chromosomes. `--chromosome` reads one
 chromosome's records through the files' indexes, and stops for a chromosome that a file has no record of. The turns of
 the loop do not depend on each other and can run side by side, each on a core of its own. A turn holds its chromosome of
-the reference in memory.
+the reference in memory. A conversion that stops has already written the alleles before the record that stopped it, so
+its BCF is well-formed and too short. It writes its counts only at the end, so a chromosome without a counts file was
+not converted in full.
 
 On one core of a laptop (Apple M4 Max) the conversion read 255,000 records a second, measured on the first million
 records of each file. At that rate the 12.6 billion records take about 14 hours of one core. The speed on a cloud VM is

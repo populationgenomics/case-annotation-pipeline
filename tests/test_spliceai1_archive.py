@@ -166,12 +166,12 @@ def test_a_negative_zero_is_written_as_zero() -> None:
 def test_a_record_whose_ref_is_not_the_reference_is_left_out_and_counted() -> None:
     text, counts = _convert(
         snv=[_snv(1, 'A'), _snv(2, 'G', ref='C'), _snv(3, 'G')],
-        # The deletion's REF differs from the reference in its last base, and the insertion's lies past the end.
-        indel=[_indel(6, 'CAC', 'C'), _indel(6, 'CA', 'C'), _indel(len(_SEQUENCE) + 1, 'A', 'AC')],
+        # The first deletion's REF differs from the reference in its last base. The last one ends at the last base.
+        indel=[_indel(6, 'CAC', 'C'), _indel(6, 'CA', 'C'), _indel(len(_SEQUENCE) - 1, 'CA', 'C')],
     )
-    assert list(_info(text)) == ['chr1-1-G-A', 'chr1-3-T-G', 'chr1-6-CA-C']
+    assert list(_info(text)) == ['chr1-1-G-A', 'chr1-3-T-G', 'chr1-6-CA-C', 'chr1-19-CA-C']
     assert counts['snv'] == {'records': 3, 'ref_not_reference': 1, 'not_left_aligned': 0, 'alleles': 2}
-    assert counts['indel'] == {'records': 3, 'ref_not_reference': 2, 'not_left_aligned': 0, 'alleles': 1}
+    assert counts['indel'] == {'records': 3, 'ref_not_reference': 1, 'not_left_aligned': 0, 'alleles': 2}
 
 
 def test_only_the_left_aligned_record_of_an_insertion_or_a_deletion_is_kept() -> None:
@@ -198,7 +198,7 @@ def test_an_allele_in_several_genes_has_the_highest_score_of_each_kind_with_its_
     one = _snv(1, 'A', '0.10|0.40|0.00|0.25|5|-6|7|8', gene='GENEA')
     other = _snv(1, 'A', '0.30|0.20|0.00|0.25|-9|10|-11|12', gene='GENEB')
     third = _snv(1, 'A', '0.05|0.05|0.00|0.25|1|1|30|-40', gene='GENEC')
-    # Of two equal scores the greater distance stays, whatever the order of the records and the distances' signs.
+    # Of two equal scores the greater signed distance stays, whatever the order of the records: 12 and not -40.
     expected = 'DS_MAX=0.40;DS_AG=0.30;DP_AG=-9;DS_AL=0.40;DP_AL=-6;DS_DG=0.00;DP_DG=30;DS_DL=0.25;DP_DL=12'
     for records in ([one, other, third], [third, other, one], [other, third, one]):
         text, counts = _convert(snv=records)
@@ -285,6 +285,16 @@ RECORDS_REFUSED: Mapping[str, tuple[spliceai1_archive.Kind, list[str], str]] = {
     'a score below 0': ('snv', [_snv(3, 'G', '0.10|-0.20|0.30|0.40|1|2|3|4')], 'a score outside 0 to 1 or a distance'),
     'a distance of more than 50 bases': ('snv', [_snv(3, 'G', '0.10|0.20|0.30|0.40|1|2|3|51')], 'a distance beyond 50'),
     'a distance of more than 50 bases back': ('snv', [_snv(3, 'G', '0.10|0.20|0.30|0.40|-51|2|3|4')], 'beyond 50'),
+    'a position after the last base of the reference': (
+        'snv',
+        [_snv(len(_SEQUENCE) + 1, 'C', ref='A')],
+        'A at 21 ends after the 20 bases of the reference',
+    ),
+    'a deletion that ends after the last base of the reference': (
+        'indel',
+        [_indel(len(_SEQUENCE), 'AT', 'A')],
+        'AT at 20 ends after the 20 bases of the reference',
+    ),
 }
 
 

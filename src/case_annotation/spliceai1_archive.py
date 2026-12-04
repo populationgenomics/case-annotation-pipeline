@@ -104,15 +104,16 @@ def alleles(
     `lines` are the file's records of the chromosome, in the file's order, `chromosome` is its name in the reference,
     such as chr1, and `sequence` its bases in capitals. The records of one allele, one for each gene that the allele
     lies in, are read together wherever they stand among the records of their position, and give one record: of each
-    kind the highest score with its distance, of two equal scores the one with the greater distance, and the highest
-    score of all. `-0.00`, which the indel file writes for some scores, is 0.00.
+    kind the highest score with its distance, of two equal scores the one with the greater signed distance, and the
+    highest score of all. `-0.00`, which the indel file writes for some scores, is 0.00.
 
     A record whose REF is not the reference's sequence is left out. So is an insertion or a deletion whose alleles end
     with the same base: it is not left-aligned, and the file holds the left-aligned record of the same change. `counts`
     is filled with what was read, left out and written (COUNTS).
 
     Raises:
-        ValueError: if a record is not what the files hold, or the positions are not in order.
+        ValueError: if a record is not what the files hold, the positions are not in order, or a REF ends after the
+            last base of the sequence.
     """
     counts.update(dict.fromkeys(COUNTS, 0))
     named = chromosome.removeprefix('chr')
@@ -151,6 +152,8 @@ def alleles(
         distances = [int(entry.group(i)) for i in range(6, 10)]
         if any(score < 0 or score > 1 for score in scores) or any(abs(d) > MAX_DISTANCE for d in distances):
             raise ValueError(f'{where}: a score outside 0 to 1 or a distance beyond {MAX_DISTANCE} bases: {info!r}')
+        if position - 1 + len(ref) > len(sequence):
+            raise ValueError(f'{where}: {ref} at {pos} ends after the {len(sequence)} bases of the reference')
         if sequence[position - 1 : position - 1 + len(ref)] != ref:
             counts['ref_not_reference'] += 1
             continue
@@ -160,8 +163,8 @@ def alleles(
         # abs() turns the -0.0 of `-0.00` into 0.0, which would otherwise be written with its sign.
         pairs = [(abs(score), distance) for score, distance in zip(scores, distances, strict=True)]
         best = held.get((ref, alt))
-        # A pair is compared as a whole, so of two equal scores the one with the greater distance stays, as in the
-        # tables' SpliceAI 2.0 columns (annotation_tables).
+        # A pair is compared as a whole, so of two equal scores the one with the greater signed distance stays, as in
+        # the tables' SpliceAI 2.0 columns (annotation_tables).
         held[ref, alt] = pairs if best is None else [max(one, other) for one, other in zip(best, pairs, strict=True)]
     yield from flush()
 

@@ -1924,11 +1924,11 @@ contributions = con.sql(
 ### SpliceAI 1.3 beside SpliceAI 2.0
 
 A run that was given the archive `spliceai1` has nine more columns in `variants`: Illumina's precomputed scores of
-SpliceAI 1.3, the first release of the model ([SpliceAI 1.3's scores](annotation.md#spliceai-13s-scores)). The scores of
-SpliceAI 2.0, which the Annotator gives, are in the `spliceai2_` columns
+SpliceAI 1.3, the original model ([SpliceAI 1.3's scores](annotation.md#spliceai-13s-scores)). The scores of SpliceAI
+2.0, which the Annotator gives, are in the `spliceai2_` columns
 ([Splice sites, promoters, regulatory features and conservation](#splice-sites-promoters-regulatory-features-and-conservation)).
-Each column therefore says in its name which release it is of. Both sets are on SpliceAI's scale of 0 to 1 and are
-64-bit floats, so one threshold reads both in the same way.
+Each column therefore says in its name which release it is of. The scores of both sets are 64-bit floats from 0 to 1, so
+a threshold that a query gives as a parameter compares with a column of either set in the same way.
 
 | Column                                                                                                  | Holds                                                                                  |
 | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -1938,9 +1938,9 @@ Each column therefore says in its name which release it is of. Both sets are on 
 
 The two sets differ in more than the release, and a query has to allow for the following.
 
-- The nine columns of SpliceAI 1.3 are in `variants` alone, and each holds the highest value over the allele's genes. Of
-  SpliceAI 2.0, `variants` has `spliceai2_max`, and `transcripts` has the four scores and their distances for the gene
-  of each row.
+- The nine columns of SpliceAI 1.3 are in `variants` alone. A score is the highest of its kind over the allele's genes,
+  and a distance is the distance of that score. Of SpliceAI 2.0, `variants` has `spliceai2_max`, and `transcripts` has
+  the four scores and their distances for the gene of each row.
 - A null means something else in each set. Illumina's files of SpliceAI 1.3 hold the substitutions of one base, the
   insertions of one base and the deletions of one to four bases within the genes of GENCODE v24's canonical transcripts.
   A null in the `spliceai1_` columns says that the files lack the allele: it lies outside those genes or on chrM, or it
