@@ -184,13 +184,13 @@ it, and a family's manifest records the versions that the run pinned and the sou
 ([Dated sources](annotation.md#dated-sources)). STRchive is a dated source too, which a run includes by giving the file
 of one of its releases.
 
-### Blinded positions
+### Masked positions
 
 Positions that a run is given for one family, at which the family's tables hold a null in the ClinVar columns, as for a
 variant without a record. A row of `variants` is at such a position where its footprint, the bases of its `ref` and for
 an insertion the base after them, shares a base with one of the positions that were given for a small variant. The
 unions keep the values. Nothing in the family's folder says that the run was given such positions, or where they are
-([Blinded positions](annotation.md#blinded-positions)).
+([Masked positions](annotation.md#masked-positions)).
 
 ### STRchive
 

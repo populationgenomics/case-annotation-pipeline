@@ -46,7 +46,7 @@
       "separator": ";"
     },
     {
-      "name": "blinded_positions",
+      "name": "masked_positions",
       "column_required": false,
       "value_required": false
     }

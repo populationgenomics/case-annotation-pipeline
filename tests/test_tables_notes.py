@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.resources
+import pathlib
 import re
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -202,13 +203,54 @@ def test_a_link_out_of_the_notes_is_caught(written: str) -> None:
     assert links_out(f'{NOTES}\nSee {written}.\n')
 
 
-def says_blinded(text: str) -> bool:
-    """Whether a text says anything of blinded positions, in whatever case."""
-    return 'blind' in text.lower()
+# The stem of every word for masked positions: "masked", "masking", and a name such as `masked_positions` or
+# `MaskedPositions`. No text of a family's folder and no published name holds it, in whatever case. The search takes
+# the stem in any sense, also of bases that a reference genome masks, so that no wording for the positions passes it.
+MASK = 'mask'
 
 
-def test_the_notes_say_nothing_of_blinded_positions() -> None:
-    # The notes go into every family's folder, and no file of a folder says anything of blinded positions
-    # (docs/annotation.md, Blinded positions).
-    assert not says_blinded(NOTES)
-    assert says_blinded(f'{NOTES}\n- A null in a ClinVar column can stand for a value at a Blinded position.\n')
+def says_masked(text: str) -> bool:
+    """Whether a text holds the stem MASK, in whatever case."""
+    return MASK in text.lower()
+
+
+def test_the_workflows_test_and_the_stub_run_search_for_the_same_stem() -> None:
+    # CHECK_MASKED of tests/workflows/family_tables.nf runs in the tools image, without this module, so it holds the
+    # stem written out: once for the manifests' text and once for the bytes of the folder's files. The stub run of
+    # .github/workflows/nextflow.yml looks for it in the names of what a run publishes.
+    repository = pathlib.Path(__file__).parent.parent
+    source = (repository / 'tests' / 'workflows' / 'family_tables.nf').read_text('utf-8')
+    assert f"assert not any('{MASK}' in text.lower() for text in texts), texts" in source
+    assert f"assert not any(b'{MASK}' in path.read_bytes().lower() for path in files), files" in source
+    stub_runs = (repository / '.github' / 'workflows' / 'nextflow.yml').read_text('utf-8')
+    assert f"if find stub/positions -iname '*{MASK}*' | grep -q .; then" in stub_runs
+
+
+def test_the_notes_say_nothing_of_masked_positions() -> None:
+    # The notes go into every family's folder, and no file of a folder says anything of masked positions
+    # (docs/annotation.md, Masked positions).
+    assert not says_masked(NOTES)
+
+
+@pytest.mark.parametrize(
+    'written',
+    [
+        'A null in a ClinVar column can stand for a value at a Masked position.',
+        'A null in a ClinVar column can stand for a value at one of the masked\n  positions.',
+        'A null in a ClinVar column can stand for a masked row.',
+        'The ClinVar columns of a row can be empty because its position was masked.',
+        'A run can leave ClinVar out of single rows by masking.',
+        'The run was given `masked_positions`.',
+        'The step was run with `--masked-positions`.',
+        'The run read `family-a.masked-positions.json`.',
+        'The manifest holds a `MaskedPositions`.',
+        'The table was read from `masked_variants`.',
+    ],
+)
+def test_a_note_that_says_anything_of_masked_positions_is_caught(written: str) -> None:
+    assert says_masked(f'{NOTES}\n- {written}\n')
+
+
+def test_a_note_on_the_bases_that_a_reference_masks_is_caught_as_well() -> None:
+    # The search does not tell the senses of the word apart: a note that needs it for a reference fails here.
+    assert says_masked(f'{NOTES}\n- A call at a position of masked bases of the reference has `N` as `ref`.\n')

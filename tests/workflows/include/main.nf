@@ -10,14 +10,14 @@ include { ANNOTATE_FAMILIES ; unionFolder ; annotatorFolder ; familyFolder } fro
 
 params {
     // The family's id and its proband's sample id, and whether its files hold a structural-variant VCF and a file of
-    // blinded positions. A run without proband gives the workflow a family without one, which it refuses, and so
+    // masked positions. A run without proband gives the workflow a family without one, which it refuses, and so
     // does a run with short_family, which gives the family without the last of its eight values, and a run with
-    // second_blinded, which gives it two files of blinded positions.
+    // second_masked, which gives it two files of masked positions.
     family: String
     proband: String?
     with_sv: Boolean = false
-    with_blinded: Boolean = false
-    second_blinded: Boolean = false
+    with_masked: Boolean = false
+    second_masked: Boolean = false
     short_family: Boolean = false
     // What ANNOTATE_FAMILIES takes beside the family: whether the run has the steps of the structural variants, and
     // its settings. The run reuses an annotation, so it names no source and nothing of the Annotator's. It can name
@@ -83,8 +83,8 @@ workflow {
         strchive_release_date: params.strchive_release_date,
         gene_models: params.gene_models,
     ]
-    families = MADE_FAMILY(params.with_sv, [params.with_blinded, params.second_blinded].count(true)).map { vcf, ped, sv, blinded ->
-        def family = [params.family, vcf, ped, params.proband, sv, [], [], blinded]
+    families = MADE_FAMILY(params.with_sv, [params.with_masked, params.second_masked].count(true)).map { vcf, ped, sv, masked ->
+        def family = [params.family, vcf, ped, params.proband, sv, [], [], masked]
         params.short_family ? family.take(7) : family
     }
     annotated = ANNOTATE_FAMILIES(
@@ -118,13 +118,13 @@ output {
 process MADE_FAMILY {
     input:
     val with_sv
-    val blinded_files
+    val masked_files
 
     output:
-    tuple path('made.vcf.gz'), path('made.ped'), path('made.sv.vcf.gz{,.tbi}', arity: '0..2'), path('made.blinded-positions*.json', arity: '0..*')
+    tuple path('made.vcf.gz'), path('made.ped'), path('made.sv.vcf.gz{,.tbi}', arity: '0..2'), path('made.masked-positions*.json', arity: '0..*')
 
     script:
     """
-    touch made.vcf.gz made.ped ${with_sv ? 'made.sv.vcf.gz made.sv.vcf.gz.tbi' : ''} ${(0..<blinded_files).collect { n -> "made.blinded-positions-${n}.json" }.join(' ')}
+    touch made.vcf.gz made.ped ${with_sv ? 'made.sv.vcf.gz made.sv.vcf.gz.tbi' : ''} ${(0..<masked_files).collect { n -> "made.masked-positions-${n}.json" }.join(' ')}
     """
 }

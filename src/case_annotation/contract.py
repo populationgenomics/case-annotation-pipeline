@@ -40,8 +40,8 @@ DATE = strchive.DATE.pattern
 SEPARATOR = ';'
 INDEX_SUFFIX = '.tbi'
 
-# The sheet's column that names the file of a family's blinded positions. The family's manifest has no key of it.
-BLINDED = 'blinded_positions'
+# The sheet's column that names the file of a family's masked positions. The family's manifest has no key of it.
+MASKED = 'masked_positions'
 
 # The sheet's columns that give a family each table of its larger variants: a row that names a VCF in one of them gets
 # the table.
@@ -123,7 +123,7 @@ def families_sheet() -> dict[str, Any]:
             column('sv_vcf', **larger),
             column('cnv_vcf', **larger),
             column('repeat_vcfs', **larger, separator=SEPARATOR),
-            column(BLINDED, column_required=False, value_required=False),
+            column(MASKED, column_required=False, value_required=False),
         ],
         'other_columns': 'refused',
     }
@@ -329,7 +329,7 @@ _EXAMPLE_ROWS: Sequence[Mapping[str, str]] = (
         'sv_vcf': f'{_EXAMPLE_FOLDER}/family-a.sv.vcf.gz',
         'cnv_vcf': f'{_EXAMPLE_FOLDER}/family-a.cnv.vcf.gz',
         'repeat_vcfs': SEPARATOR.join(f'{_EXAMPLE_FOLDER}/{sample}.repeats.vcf.gz' for sample in _EXAMPLE_SAMPLES),
-        BLINDED: f'{_EXAMPLE_FOLDER}/family-a.blinded-positions.json',
+        MASKED: f'{_EXAMPLE_FOLDER}/family-a.masked-positions.json',
     },
     {
         'family': 'family-b',
@@ -339,7 +339,7 @@ _EXAMPLE_ROWS: Sequence[Mapping[str, str]] = (
         'sv_vcf': '',
         'cnv_vcf': '',
         'repeat_vcfs': '',
-        BLINDED: '',
+        MASKED: '',
     },
 )
 

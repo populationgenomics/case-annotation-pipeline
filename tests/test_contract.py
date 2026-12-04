@@ -22,6 +22,7 @@ import pyarrow.parquet as pq
 import pytest
 import structural_vcfs
 import test_family_tables
+import test_tables_notes
 
 import case_annotation
 from case_annotation import cli, contract, echtvar_values, family_tables, joined_values, strchive
@@ -262,8 +263,7 @@ def test_the_workflow_reads_the_vcfs_of_the_larger_variants_as_the_sheet_names_t
     # One VCF in each of sv_vcf and cnv_vcf, and several in repeat_vcfs, between separators.
     larger = 'indexed([row.sv_vcf]), indexed([row.cnv_vcf]), indexed(repeatVcfs(row))'
     assert (
-        f'tuple(row.family, file(row.vcf), file(row.ped), row.proband, {larger}, blindedPositions(row))'
-        in FAMILY_TABLES
+        f'tuple(row.family, file(row.vcf), file(row.ped), row.proband, {larger}, maskedPositions(row))' in FAMILY_TABLES
     )
     separated = {name: column['separator'] for name, column in COLUMNS.items() if 'separator' in column}
     assert separated == {'repeat_vcfs': contract.SEPARATOR}
@@ -281,30 +281,48 @@ def test_the_workflow_reads_the_vcfs_of_the_larger_variants_as_the_sheet_names_t
     )
 
 
-def test_the_workflow_gives_the_file_of_the_blinded_positions_to_the_two_steps_that_read_it() -> None:
-    column = COLUMNS[contract.BLINDED]
+def test_the_workflow_gives_the_file_of_the_masked_positions_to_the_two_steps_that_read_it() -> None:
+    column = COLUMNS[contract.MASKED]
     assert not column['column_required']
     assert not column['value_required']
     # One file, or nothing for a row that names none, and a named file is looked for before the run starts.
-    named = f'return row.{contract.BLINDED} ? [file(row.{contract.BLINDED})] : []'
-    assert named in _function(FAMILY_TABLES, 'blindedPositions')
-    assert f'if (row.{contract.BLINDED} && !file(row.{contract.BLINDED}).exists()) {{\n        error(' in _function(
+    named = f'return row.{contract.MASKED} ? [file(row.{contract.MASKED})] : []'
+    assert named in _function(FAMILY_TABLES, 'maskedPositions')
+    assert f'if (row.{contract.MASKED} && !file(row.{contract.MASKED}).exists()) {{\n        error(' in _function(
         FAMILY_TABLES, 'checkFamily'
     )
     # The check before the Annotator and the step that writes the tables take it, under the option of the tools.
-    assert FAMILY_MODULES.count("path(blinded, stageAs: 'blinded/*')") == 2
-    assert FAMILY_MODULES.count('${blindedOption(blinded)}') == 2
-    option = '--' + contract.BLINDED.replace('_', '-')
-    assert f'collect {{ f -> "{option} ${{f}}" }}' in _function(FAMILY_MODULES, 'blindedOption')
+    assert FAMILY_MODULES.count("path(masked, stageAs: 'masked/*')") == 2
+    assert FAMILY_MODULES.count('${maskedOption(masked)}') == 2
+    option = '--' + contract.MASKED.replace('_', '-')
+    assert f'collect {{ f -> "{option} ${{f}}" }}' in _function(FAMILY_MODULES, 'maskedOption')
     for command in ('family-check', 'family-tables'):
         assert f'case-annotation {command} ' in FAMILY_MODULES
-        assert cli.parser().parse_args([command, *_stated(command)]).blinded_positions is None
+        assert cli.parser().parse_args([command, *_stated(command)]).masked_positions is None
         given = cli.parser().parse_args([command, *_stated(command), option, 'positions.json'])
-        assert given.blinded_positions == pathlib.Path('positions.json')
-    # The manifest has no key of the column's name, and its schema says nothing of blinded positions at any depth.
-    assert contract.BLINDED not in contract.manifest_schema()['properties']
-    assert 'blind' not in json.dumps(contract.manifest_schema()).lower()
-    assert 'blind' not in contract.files()['examples/manifest.json'].lower()
+        assert given.masked_positions == pathlib.Path('positions.json')
+    # The manifest has no key of the column's name, and its schema says nothing of masked positions at any depth.
+    assert contract.MASKED not in contract.manifest_schema()['properties']
+    assert not test_tables_notes.says_masked(json.dumps(contract.manifest_schema()))
+    assert not test_tables_notes.says_masked(contract.files()['examples/manifest.json'])
+
+
+@pytest.mark.parametrize(
+    'schema',
+    [
+        {'properties': {'masked_positions': {'type': 'string'}}},
+        {'$defs': {'MaskedPositions': {'type': 'object'}}},
+        {'$defs': {'Family': {'required': ['family', 'masked_positions']}}},
+        {
+            '$defs': {
+                'Family': {'description': 'A family as a run was given it, with the file of its masked\npositions.'}
+            }
+        },
+        {'$defs': {'Family': {'description': 'A family as a run was given it. Its positions can be masked.'}}},
+    ],
+)
+def test_a_schema_that_names_masked_positions_at_any_depth_is_caught(schema: dict[str, Any]) -> None:
+    assert test_tables_notes.says_masked(json.dumps(schema))
 
 
 def test_the_example_sheet_meets_the_sheets_rules() -> None:
@@ -525,10 +543,10 @@ def test_a_family_of_an_including_pipeline_is_checked_as_it_arrives() -> None:
     # The entry workflow checks its sheet before the run starts. The workflow holds each family that it is given to
     # the sheet's patterns, and to the run's steps for the structural variants.
     check = _function(FAMILY_TABLES, 'checkRecord')
-    # A family has its eight values, the last of them the file of its blinded positions.
+    # A family has its eight values, the last of them the file of its masked positions.
     assert 'if (record.size() != 8) {\n        error(' in check
-    assert 'def (family, _vcf, _ped, proband, sv, cnv, _repeats, blinded) = record' in check
-    assert 'if ([blinded].flatten().size() > 1) {\n        error(' in check
+    assert 'def (family, _vcf, _ped, proband, sv, cnv, _repeats, masked) = record' in check
+    assert 'if ([masked].flatten().size() > 1) {\n        error(' in check
     assert 'if (proband == null) {\n        error(' in check
     assert 'checkIds(family, proband)' in check
     assert 'if (!annotates_sv && (sv || cnv)) {\n        error(' in check

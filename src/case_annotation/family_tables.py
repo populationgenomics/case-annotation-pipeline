@@ -37,7 +37,7 @@ A family with a child whose parents are both sequenced gets one more:
 
 - `upd.parquet`: one row per region in which such a child shows the alleles of one parent alone, on the autosomes.
 
-A family whose sheet row names a file of blinded positions (blinded_positions) gets `variants` and `sv` with a null in
+A family whose sheet row names a file of masked positions (masked_positions) gets `variants` and `sv` with a null in
 the ClinVar columns of the rows that an entry of the file reaches. The values are emptied in the queries
 that the tables are written from, so no file of the folder holds anything of them. Nothing in the folder says that
 the run was given such a file: the manifest's keys, the notes and the tables' key-value metadata are those of a run
@@ -67,10 +67,10 @@ import pysam
 
 from case_annotation import (
     annotation_tables,
-    blinded_positions,
     echtvar_values,
     gene_models,
     joined_values,
+    masked_positions,
     pedigree,
     repeat_tables,
     roh_upd,
@@ -442,7 +442,7 @@ class TranscriptRules(pydantic.BaseModel, frozen=True, extra='forbid'):
 
 
 class FamilyManifest(pydantic.BaseModel, frozen=True, extra='forbid'):
-    # No key says whether the run was given a file of blinded positions for the family (blinded_positions), and none
+    # No key says whether the run was given a file of masked positions for the family (masked_positions), and none
     # holds anything of such a file: a manifest that did would tell a reader of the tables that something is hidden.
     schema_version: str
     # The release of the pipeline that wrote the folder (PIPELINE_VERSION), the same in every run of one release.
@@ -867,16 +867,16 @@ def _structural_queries(
     samples: Sequence[str],
     work: pathlib.Path,
     *,
-    blinded: bool,
+    masked: bool,
 ) -> tuple[dict[str, tuple[str, pa.Schema]], tuple[int, int] | None]:
     """The query and the schema of each table of the family's larger variants, by the table's name.
 
     Reads the VCFs into views of the connection, which also has the family's `records`. `annotated` is the annotation
     of the group's structural variants, which a family with a caller's VCF has, and `sv_omitted` the columns of sv
     that the family's table leaves out. `loci` are those of the release of STRchive that the run gives, or None in a
-    run without one, whose repeats table lacks STRchive's columns. `blinded` says that the connection has the entries
-    of the family's blinded positions, and sv then reads its records' annotation with the ClinVar columns emptied for
-    the records that an entry reaches (blinded_positions.blind_records). Also returns how many of the family's repeats
+    run without one, whose repeats table lacks STRchive's columns. `masked` says that the connection has the entries
+    of the family's masked positions, and sv then reads its records' annotation with the ClinVar columns emptied for
+    the records that an entry reaches (masked_positions.mask_records). Also returns how many of the family's repeats
     have an entry of STRchive and how many have none, or None where nothing was matched: in a run without a release
     and in a family without repeat VCFs.
     """
@@ -895,7 +895,7 @@ def _structural_queries(
             alleles = read_sv_alleles(sv_alleles, sequences)
         con.register('sv_alleles', alleles)
         annotation, transcripts = _annotate_records(con, family, annotated, sv_omitted)
-        annotated_records = blinded_positions.blind_records(con, annotation.names) if blinded else 'sv_annotated'
+        annotated_records = masked_positions.mask_records(con, annotation.names) if masked else 'sv_annotated'
         columns = ', '.join(f'r.{column}' for column in sv_tables.RECORD_COLUMNS)
         # A record names a row of variants only where the family's variants table holds its allele. What a record
         # holds after its own columns are the members' calls, as sv ends.
@@ -1028,7 +1028,7 @@ def assemble(
     sv_alleles: pathlib.Path | None = None,
     sv_annotated: SvAnnotation | None = None,
     ranges: strchive.Release | None = None,
-    blinded: pathlib.Path | None = None,
+    masked: pathlib.Path | None = None,
     scratch: pathlib.Path | None = None,
 ) -> FamilyManifest:
     """Writes the family's tables and manifest into the output folder.
@@ -1043,8 +1043,8 @@ def assemble(
     sources as the union's, since one run makes both. `ranges` is the release of STRchive that the run gives, whose
     file is read and checked for every family, and matched with the repeats of a family that has them. `segments` is
     the folder of the family's runs of homozygosity and regions of uniparental disomy (roh_upd.convert's output
-    folder), which must be of this family's samples and pedigree. `blinded` is the file of the family's blinded
-    positions, or None for a family whose sheet row names none (blinded_positions). With a file, the function prints
+    folder), which must be of this family's samples and pedigree. `masked` is the file of the family's masked
+    positions, or None for a family whose sheet row names none (masked_positions). With a file, the function prints
     one line for each of its entries, with the rows that the entry reached: the lines go to the log of the step, which
     is no file of the family's folder, and an entry that reached no row is no error.
 
@@ -1075,7 +1075,7 @@ def assemble(
     plugins_info = _read_rules(plugins, joined_files)
     segment_info = roh_upd.read_info(segments)
     loci = None if ranges is None else strchive.read(ranges.file)
-    positions = None if blinded is None else blinded_positions.read(blinded, _CHROM_RANK)
+    positions = None if masked is None else masked_positions.read(masked, _CHROM_RANK)
     output.mkdir(parents=True)
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         work = pathlib.Path(tmp)
@@ -1166,9 +1166,9 @@ def assemble(
         # The two columns that are taken over an allele's rows of transcripts, for the allele's row of variants. A run
         # without the catalogue of branch points has no column of the gained `AG`s.
         over_transcripts = [f'u.{_UTR5.name}', *([] if _AG_GAIN.name in omitted else [f'g.{_AG_GAIN.name}'])]
-        # A family with blinded positions reads the union's variants through a view that empties the ClinVar columns
+        # A family with masked positions reads the union's variants through a view that empties the ClinVar columns
         # of the alleles that an entry reaches, so that the table is written from emptied values.
-        union_variants = blinded_positions.blind_variants(con, positions)
+        union_variants = masked_positions.mask_variants(con, positions)
         # A record's columns after its id are the family's QUAL and FILTER and the members' calls, as variants ends.
         queries = {
             'variants': (
@@ -1197,9 +1197,9 @@ def assemble(
             loci,
             samples,
             work,
-            blinded=positions is not None,
+            masked=positions is not None,
         )
-        blinded_positions.log(con, positions, with_records='sv' in larger)
+        masked_positions.log(con, positions, with_records='sv' in larger)
         ranges_record = _ranges_record(ranges, counts)
         repeats_omitted = REPEAT_SOURCES[strchive.NAME] if 'repeats' in larger and ranges is None else ()
         # A table of the larger variants carries the provenance of what annotated it: the annotation of the group's
@@ -1317,15 +1317,15 @@ def check_inputs(
     vcf_path: pathlib.Path,
     proband: str | None,
     structural: Structural,
-    blinded: pathlib.Path | None = None,
+    masked: pathlib.Path | None = None,
 ) -> None:
     """Fails unless the family's inputs fit together, before anything is annotated.
 
     The PED file is the family's and names each sample of the VCF, each sample can name its column in the tables that
     hold one per member (check_column_names), and the proband that the run's sheet names, if any, is an individual of
     the PED file and a sample of the VCF. The VCFs of the family's larger variants hold exactly the VCF's samples, the
-    repeat VCFs one sample each. The file of the family's blinded positions, where the sheet names one, is one that
-    blinded_positions.read reads.
+    repeat VCFs one sample each. The file of the family's masked positions, where the sheet names one, is one that
+    masked_positions.read reads.
     """
     ped = pedigree.read(ped_path)
     samples = _vcf_samples(vcf_path)
@@ -1333,5 +1333,5 @@ def check_inputs(
     check_column_names(samples)
     member_roles(ped, samples, proband)
     structural.check(samples)
-    if blinded is not None:
-        blinded_positions.read(blinded, _CHROM_RANK)
+    if masked is not None:
+        masked_positions.read(masked, _CHROM_RANK)

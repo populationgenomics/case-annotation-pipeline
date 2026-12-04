@@ -1,8 +1,8 @@
-"""The positions at which a family's tables say nothing of ClinVar (docs/annotation.md, Blinded positions).
+"""The positions at which a family's tables say nothing of ClinVar (docs/annotation.md, Masked positions).
 
 A run can name a file of such positions for a family. The family's tables then hold a null in the ClinVar columns of
 the rows in reach of an entry, as a row without a record holds one, so that a reader of the tables cannot tell a
-blinded row from a row that never had a record. No file of the family's folder says that the run named such a file.
+masked row from a row that never had a record. No file of the family's folder says that the run named such a file.
 The union's tables are not changed.
 
 The file is a JSON object that states its assembly and its coordinates and holds two lists of intervals:
@@ -33,7 +33,7 @@ from case_annotation import annotation_tables, sv_annotation
 
 # The columns that an entry empties, by table: the ClinVar columns of both. An allele keeps its dbSNP ids, because
 # nearly every allele with a gnomAD frequency has one and a row without one would stand out (docs/annotation.md,
-# Blinded positions, gives the counts).
+# Masked positions, gives the counts).
 VARIANTS_COLUMNS = annotation_tables.SOURCE_COLUMNS['clinvar']
 SV_COLUMNS = sv_annotation.SOURCE_COLUMNS['clinvar']
 
@@ -57,8 +57,8 @@ class Interval(pydantic.BaseModel, frozen=True, extra='forbid', strict=True):
         return self
 
 
-class BlindedPositions(pydantic.BaseModel, frozen=True, extra='forbid', strict=True):
-    """A family's file of blinded positions. The two stated values are the only ones that the tools read."""
+class MaskedPositions(pydantic.BaseModel, frozen=True, extra='forbid', strict=True):
+    """A family's file of masked positions. The two stated values are the only ones that the tools read."""
 
     assembly: Literal['GRCh38']
     coordinates: Literal['1-based, both ends inclusive']
@@ -84,8 +84,8 @@ def _once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return held
 
 
-def read(path: pathlib.Path, chromosomes: Collection[str]) -> BlindedPositions:
-    """A family's blinded positions from their file.
+def read(path: pathlib.Path, chromosomes: Collection[str]) -> MaskedPositions:
+    """A family's masked positions from their file.
 
     Raises:
         ValueError: if the file is not the object described above, with a key that it does not know or a key
@@ -94,9 +94,9 @@ def read(path: pathlib.Path, chromosomes: Collection[str]) -> BlindedPositions:
     text = path.read_bytes()
     try:
         json.loads(text, object_pairs_hook=_once)
-        positions = BlindedPositions.model_validate_json(text)
+        positions = MaskedPositions.model_validate_json(text)
     except (ValueError, RecursionError) as error:
-        raise ValueError(f'{path}: not a file of blinded positions: {error}') from error
+        raise ValueError(f'{path}: not a file of masked positions: {error}') from error
     for kind, place, interval in positions.entries():
         if interval.chrom not in chromosomes:
             raise ValueError(
@@ -105,11 +105,11 @@ def read(path: pathlib.Path, chromosomes: Collection[str]) -> BlindedPositions:
     return positions
 
 
-def _register(con: duckdb.DuckDBPyConnection, positions: BlindedPositions) -> None:
-    """Gives the connection the entries as the table `blinded_entries`, one row for each."""
+def _register(con: duckdb.DuckDBPyConnection, positions: MaskedPositions) -> None:
+    """Gives the connection the entries as the table `masked_entries`, one row for each."""
     entries = positions.entries()
     con.register(
-        'blinded_entries',
+        'masked_entries',
         pa.table(
             {
                 'kind': pa.array([kind for kind, _place, _interval in entries], pa.string()),
@@ -137,7 +137,7 @@ _FOOTPRINT_END = f'a.pos + length(a.ref) - 1 + CASE WHEN {_INSERTION} THEN 1 ELS
 # a small variant. The Annotator lists a ClinVar record on an allele where the two begin at the same base once the
 # leading bases that REF and ALT share are dropped, so an insertion begins at the base after its REF and every other
 # allele at a base of its REF. An entry is the footprint of its variant, so two alleles that begin at the same base
-# share a base of their footprints. No distance is added to either (docs/annotation.md, Blinded positions).
+# share a base of their footprints. No distance is added to either (docs/annotation.md, Masked positions).
 _SHARES_A_BASE = f"e.kind = 'small' AND e.chrom = a.chrom AND a.pos <= e.last_base AND {_FOOTPRINT_END} >= e.first_base"
 
 
@@ -161,11 +161,11 @@ def _emptied(source: str, key: str, columns: Sequence[str], matches: str) -> str
     )
 
 
-def blind_variants(con: duckdb.DuckDBPyConnection, positions: BlindedPositions | None) -> str:
+def mask_variants(con: duckdb.DuckDBPyConnection, positions: MaskedPositions | None) -> str:
     """The name of the view that a family reads the union's variants from: the union's own for one without positions.
 
     The connection has the family's `records` and the union's variants as `union_variants`. For a family with
-    positions it gets `blinded_entries`, then `blinded_variants`, each allele of the family with each entry that
+    positions it gets `masked_entries`, then `masked_variants`, each allele of the family with each entry that
     shares a base with its footprint, and a view that holds the union's rows with VARIANTS_COLUMNS null for those
     alleles.
     """
@@ -173,21 +173,21 @@ def blind_variants(con: duckdb.DuckDBPyConnection, positions: BlindedPositions |
         return 'union_variants'
     _register(con, positions)
     con.execute(
-        'CREATE TEMP TABLE blinded_variants AS SELECT a.variant_id, e.kind, e.place '  # noqa: S608 (a condition of this module's own)
+        'CREATE TEMP TABLE masked_variants AS SELECT a.variant_id, e.kind, e.place '  # noqa: S608 (a condition of this module's own)
         'FROM (SELECT variant_id, chrom, pos, ref, alt FROM union_variants SEMI JOIN records USING (variant_id)) a '
-        f'JOIN blinded_entries e ON {_SHARES_A_BASE}'
+        f'JOIN masked_entries e ON {_SHARES_A_BASE}'
     )
-    con.sql(_emptied('union_variants', 'variant_id', VARIANTS_COLUMNS, 'blinded_variants')).create_view(
-        'blinded_union_variants'
+    con.sql(_emptied('union_variants', 'variant_id', VARIANTS_COLUMNS, 'masked_variants')).create_view(
+        'masked_union_variants'
     )
-    return 'blinded_union_variants'
+    return 'masked_union_variants'
 
 
-def blind_records(con: duckdb.DuckDBPyConnection, columns: Collection[str]) -> str:
-    """Makes the view of the annotation of a family's records that one with blinded positions reads; returns its name.
+def mask_records(con: duckdb.DuckDBPyConnection, columns: Collection[str]) -> str:
+    """Makes the view of the annotation of a family's records that one with masked positions reads; returns its name.
 
-    The connection has `blinded_entries`, the family's `sv_records`, their annotation as `sv_annotated`, and
-    `sv_alleles`, the normalised allele of each record that is written as a sequence. It gets `blinded_sv`, each record
+    The connection has `masked_entries`, the family's `sv_records`, their annotation as `sv_annotated`, and
+    `sv_alleles`, the normalised allele of each record that is written as a sequence. It gets `masked_sv`, each record
     with each entry that reaches it, and the view, which holds the annotation with those of SV_COLUMNS that are
     among `columns`, the ones the run did not leave out, null for those records.
 
@@ -202,34 +202,34 @@ def blind_records(con: duckdb.DuckDBPyConnection, columns: Collection[str]) -> s
         f'AND {_overlapping("n.annotated_pos", "n.annotated_end_pos")}'
     )
     con.execute(
-        'CREATE TEMP TABLE blinded_sv AS '  # noqa: S608 (conditions of this module's own)
+        'CREATE TEMP TABLE masked_sv AS '  # noqa: S608 (conditions of this module's own)
         'SELECT r.sv_id, e.kind, e.place FROM (SELECT sv_id, chrom, pos, end_pos FROM sv_records) r '
         'JOIN (SELECT sv_id, annotated_pos, annotated_end_pos FROM sv_annotated) n USING (sv_id) '
-        "JOIN blinded_entries e ON e.kind = 'structural' AND e.chrom = r.chrom "
+        "JOIN masked_entries e ON e.kind = 'structural' AND e.chrom = r.chrom "
         f'AND ({_overlapping("r.pos", "r.end_pos")} OR ({annotated})) '
-        f'UNION ALL SELECT a.sv_id, e.kind, e.place FROM sv_alleles a JOIN blinded_entries e ON {_SHARES_A_BASE}'
+        f'UNION ALL SELECT a.sv_id, e.kind, e.place FROM sv_alleles a JOIN masked_entries e ON {_SHARES_A_BASE}'
     )
     emptied = [column for column in SV_COLUMNS if column in columns]
     if not emptied:
         return 'sv_annotated'
-    con.sql(_emptied('sv_annotated', 'sv_id', emptied, 'blinded_sv')).create_view('blinded_sv_annotated')
-    return 'blinded_sv_annotated'
+    con.sql(_emptied('sv_annotated', 'sv_id', emptied, 'masked_sv')).create_view('masked_sv_annotated')
+    return 'masked_sv_annotated'
 
 
-def log(con: duckdb.DuckDBPyConnection, positions: BlindedPositions | None, *, with_records: bool) -> None:
+def log(con: duckdb.DuckDBPyConnection, positions: MaskedPositions | None, *, with_records: bool) -> None:
     """Prints one line for each entry of a family with positions, with how many rows of each table the entry reached.
 
     The lines are for the log of the step that writes the family's tables, which is no file of the family's folder.
     They name an entry by its list and its place in it and not by its position. `with_records` says whether the
-    family has an `sv` table, and so whether the connection has `blinded_sv`.
+    family has an `sv` table, and so whether the connection has `masked_sv`.
     """
     if positions is None:
         return
-    counted = {'variants': 'blinded_variants', **({'sv': 'blinded_sv'} if with_records else {})}
+    counted = {'variants': 'masked_variants', **({'sv': 'masked_sv'} if with_records else {})}
     rows: dict[tuple[str, int], dict[str, int]] = {}
     for table, matches in counted.items():
         query = (
-            f'SELECT e.kind, e.place, count(m.place) FROM blinded_entries e '  # noqa: S608 (a table of this module's own)
+            f'SELECT e.kind, e.place, count(m.place) FROM masked_entries e '  # noqa: S608 (a table of this module's own)
             f'LEFT JOIN {matches} m USING (kind, place) GROUP BY ALL'
         )
         for kind, place, reached in con.sql(query).fetchall():
@@ -238,4 +238,4 @@ def log(con: duckdb.DuckDBPyConnection, positions: BlindedPositions | None, *, w
         # An entry of a structural variant reaches no row of variants by its rule.
         tables = [table for table in reached if kind == 'small' or table != 'variants']
         counts = ', '.join(f'{table} {reached[table]}' for table in tables)
-        print(f'blinded positions: {kind}[{place}]: {counts or "no table that it could reach"}')
+        print(f'masked positions: {kind}[{place}]: {counts or "no table that it could reach"}')
