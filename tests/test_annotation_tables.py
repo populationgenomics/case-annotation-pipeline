@@ -275,7 +275,7 @@ def test_a_position_gives_its_allele_and_its_transcripts() -> None:
     assert table.schema.field('rsids').type == pa.list_(pa.string())
     assert table.column('rsids').to_pylist() == [['rs1', 'rs2']]
     assert {table.schema.field(f'gnomad_{kind}_af').type for kind in ('genomes', 'exomes')} == {pa.float32()}
-    assert (row['alphamissense_max'], row['spliceai_max'], row['primateai3d_max']) == (0.9, 0.4, 0.7)
+    assert (row['alphamissense_max'], row['spliceai2_max'], row['primateai3d_max']) == (0.9, 0.4, 0.7)
     assert (row['phylop'], row['phylop_primate']) == (3.1, 0.4)
     # Only the allele-specific ClinVar record is this allele's.
     assert row['clinvar_accession'] == 'VCV000000002'
@@ -283,8 +283,8 @@ def test_a_position_gives_its_allele_and_its_transcripts() -> None:
     by_id = {t['transcript_id']: t for t in transcripts}
     assert by_id['ENST02.3']['alphamissense_pathogenicity'] == 0.9  # matched without the version
     assert by_id['NM_01.2']['primateai3d_score'] == 0.7
-    assert by_id['NM_01.2']['spliceai_max'] == 0.4  # through the gene symbol
-    assert by_id['ENST03.1']['spliceai_max'] is None
+    assert by_id['NM_01.2']['spliceai2_max'] == 0.4  # through the gene symbol
+    assert by_id['ENST03.1']['spliceai2_max'] is None
     assert by_id['ENST02.3']['promoterai_score'] == -0.3  # matched without the version
     assert {'dbsnp', 'clinvar', 'transcripts'} <= keys
 
@@ -292,11 +292,11 @@ def test_a_position_gives_its_allele_and_its_transcripts() -> None:
 def _spliceai(row: dict[str, Any]) -> dict[str, tuple[float, int]]:
     """The SpliceAI scores a transcript row holds, each with its distance, by their kind."""
     kinds = ('acceptor_gain', 'acceptor_loss', 'donor_gain', 'donor_loss')
-    held = {kind: (row[f'spliceai_{kind}'], row[f'spliceai_{kind}_distance']) for kind in kinds}
-    # A distance is null with its score, and the highest of the scores is the row's `spliceai_max`.
+    held = {kind: (row[f'spliceai2_{kind}'], row[f'spliceai2_{kind}_distance']) for kind in kinds}
+    # A distance is null with its score, and the highest of the scores is the row's `spliceai2_max`.
     assert all((score is None) == (distance is None) for score, distance in held.values())
     scores = [score for score, _ in held.values() if score is not None]
-    assert row['spliceai_max'] == (max(scores) if scores else None)
+    assert row['spliceai2_max'] == (max(scores) if scores else None)
     return {kind: pair for kind, pair in held.items() if pair[0] is not None}
 
 
@@ -307,8 +307,8 @@ def test_a_transcript_has_each_spliceai_score_of_its_gene_with_that_scores_dista
     of_genea = {'acceptor_loss': (0.4, -3), 'donor_gain': (0.1, 12)}
     assert by_id == {'ENST01.1': of_genea, 'ENST02.3': of_genea, 'NM_01.2': of_genea, 'ENST03.1': {}}
     table = pa.Table.from_pylist(transcripts, schema=annotation_tables.TRANSCRIPTS)
-    assert {table.schema.field(f'spliceai_{kind}_distance').type for kind in of_genea} == {pa.int32()}
-    assert table.column('spliceai_acceptor_loss_distance').to_pylist() == [-3, -3, -3, None]
+    assert {table.schema.field(f'spliceai2_{kind}_distance').type for kind in of_genea} == {pa.int32()}
+    assert table.column('spliceai2_acceptor_loss_distance').to_pylist() == [-3, -3, -3, None]
 
 
 def test_equal_spliceai_scores_of_one_kind_give_the_same_distance_in_either_order() -> None:
@@ -968,9 +968,9 @@ def test_repeated_entries_of_one_transcript_or_gene_keep_the_highest_score() -> 
     row, transcripts, _ = _position_rows(position)
     by_id = {t['transcript_id']: t for t in transcripts}
     assert by_id['ENST01.1']['alphamissense_pathogenicity'] == 0.8
-    assert by_id['ENST01.1']['spliceai_max'] == 0.5
-    assert by_id['NM_01.1']['spliceai_max'] == 0.5
-    assert row['spliceai_max'] == 0.5
+    assert by_id['ENST01.1']['spliceai2_max'] == 0.5
+    assert by_id['NM_01.1']['spliceai2_max'] == 0.5
+    assert row['spliceai2_max'] == 0.5
     # Each kind of score keeps its own highest, with the distance of that score and not of a later entry.
     assert _spliceai(by_id['ENST01.1']) == {'donor_gain': (0.5, 2), 'acceptor_gain': (0.2, -7)}
     assert _spliceai(by_id['NM_01.1']) == _spliceai(by_id['ENST01.1'])
@@ -997,7 +997,7 @@ def test_a_symbol_of_two_ensembl_genes_leaves_a_refseq_transcripts_gene_open() -
     gene = row['genes'][0]
     assert (gene['worst_transcript_id'], gene['gene_symbol'], gene['ensembl_gene_id']) == ('NM_01.1', 'GENEP', None)
     refseq = next(t for t in transcripts if t['source'] == 'RefSeq')
-    assert refseq['spliceai_max'] == 0.6
+    assert refseq['spliceai2_max'] == 0.6
     # The RefSeq transcript has the highest score of each kind over both genes of its symbol.
     assert _spliceai(refseq) == {'donor_gain': (0.6, -40), 'acceptor_gain': (0.3, 11)}
 

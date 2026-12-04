@@ -925,6 +925,16 @@
         }
       ]
     },
+    "spliceai1": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NoticedArchiveInfo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "joined_files": {
       "items": {
         "$ref": "#/$defs/JoinedFile"
@@ -1001,6 +1011,7 @@
     "alphagenome_avi",
     "alphagenome_avi_breakdown",
     "alphagenome_splicing",
+    "spliceai1",
     "joined_files",
     "transcript_rules",
     "omitted_columns",

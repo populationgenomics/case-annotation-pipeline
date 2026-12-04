@@ -1,6 +1,6 @@
 {
-  "schema_version": "0.5.1",
-  "pipeline_version": "0.7.0",
+  "schema_version": "0.6.0",
+  "pipeline_version": "0.8.0",
   "family": "family-a",
   "members": [
     {
@@ -238,6 +238,87 @@
       }
     ],
     "terms": "By using this information, you agree to AlphaGenome Output Terms of Use found at https://deepmind.google.com/science/alphagenome/output-terms"
+  },
+  "spliceai1": {
+    "archive": "spliceai1.invented.zip",
+    "bytes": 9000000,
+    "sha256": "9999999999999999999999999999999999999999999999999999999999999999",
+    "echtvar_version": "0.2.4",
+    "fields": [
+      {
+        "field": "DS_MAX",
+        "alias": "spliceai1_max",
+        "ftype": "Float",
+        "multiplier": 1000,
+        "missing_value": 2139095041,
+        "missing_string": "MISSING"
+      },
+      {
+        "field": "DS_AG",
+        "alias": "spliceai1_acceptor_gain",
+        "ftype": "Float",
+        "multiplier": 1000,
+        "missing_value": 2139095041,
+        "missing_string": "MISSING"
+      },
+      {
+        "field": "DP_AG",
+        "alias": "spliceai1_acceptor_gain_distance",
+        "ftype": "Integer",
+        "multiplier": 1,
+        "missing_value": -2147483648,
+        "missing_string": "MISSING"
+      },
+      {
+        "field": "DS_AL",
+        "alias": "spliceai1_acceptor_loss",
+        "ftype": "Float",
+        "multiplier": 1000,
+        "missing_value": 2139095041,
+        "missing_string": "MISSING"
+      },
+      {
+        "field": "DP_AL",
+        "alias": "spliceai1_acceptor_loss_distance",
+        "ftype": "Integer",
+        "multiplier": 1,
+        "missing_value": -2147483648,
+        "missing_string": "MISSING"
+      },
+      {
+        "field": "DS_DG",
+        "alias": "spliceai1_donor_gain",
+        "ftype": "Float",
+        "multiplier": 1000,
+        "missing_value": 2139095041,
+        "missing_string": "MISSING"
+      },
+      {
+        "field": "DP_DG",
+        "alias": "spliceai1_donor_gain_distance",
+        "ftype": "Integer",
+        "multiplier": 1,
+        "missing_value": -2147483648,
+        "missing_string": "MISSING"
+      },
+      {
+        "field": "DS_DL",
+        "alias": "spliceai1_donor_loss",
+        "ftype": "Float",
+        "multiplier": 1000,
+        "missing_value": 2139095041,
+        "missing_string": "MISSING"
+      },
+      {
+        "field": "DP_DL",
+        "alias": "spliceai1_donor_loss_distance",
+        "ftype": "Integer",
+        "multiplier": 1,
+        "missing_value": -2147483648,
+        "missing_string": "MISSING"
+      }
+    ],
+    "terms": "These annotations are free for academic and not-for-profit use; other use requires a commercial license from Illumina, Inc."
   },
   "joined_files": [
     {
