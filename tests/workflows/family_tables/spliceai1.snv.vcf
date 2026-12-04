@@ -1,0 +1,13 @@
+##fileformat=VCFv4.2
+##source=invented scores in the layout of Illumina's precomputed SpliceAI files (tests/workflows/family_tables.nf)
+##contig=<ID=1,length=600>
+##contig=<ID=2,length=600>
+##contig=<ID=X,length=600>
+##INFO=<ID=SpliceAI,Number=.,Type=String,Description="SpliceAI variant annotation. Format: ALLELE|SYMBOL|DS_AG|DS_AL|DS_DG|DS_DL|DP_AG|DP_AL|DP_DG|DP_DL">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+1	100	.	G	A	.	.	SpliceAI=A|GENEA|0.10|0.00|0.53|0.00|-12|3|25|-50
+1	100	.	G	C	.	.	SpliceAI=C|GENEA|0.00|0.00|0.00|0.00|1|-1|2|-2
+1	100	.	G	A	.	.	SpliceAI=A|GENEB|0.07|0.00|0.53|0.29|4|9|40|-2
+1	300	.	C	A	.	.	SpliceAI=A|GENEA|0.90|0.80|0.70|0.60|1|2|3|4
+2	40	.	C	T	.	.	SpliceAI=T|GENEA|0.70|0.01|0.02|0.99|50|-50|0|7
+X	100	.	T	C	.	.	SpliceAI=C|GENEA|1.00|0.00|0.05|0.57|-1|30|-30|1

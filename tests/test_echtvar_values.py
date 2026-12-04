@@ -15,7 +15,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from case_annotation import alphagenome_archives, cli, echtvar_values
+from case_annotation import alphagenome_archives, cli, echtvar_values, spliceai1_archive
 
 # The fields of the archive, as echtvar embeds them: gnomAD's field, the archive's alias for it and how it is stored.
 _CONFIG: list[dict[str, Any]] = [
@@ -302,16 +302,32 @@ def test_an_annotated_vcf_echtvar_would_not_write_is_refused(tmp_path: pathlib.P
         _convert(tmp_path, **changes)
 
 
-# ---- the archives of AlphaGenome's scores ----
+# ---- the archives of AlphaGenome's scores and of SpliceAI 1.3's ----
 
 _AVI = echtvar_values.ALPHAGENOME_AVI
 _BREAKDOWN = echtvar_values.ALPHAGENOME_AVI_BREAKDOWN
 _SPLICING = echtvar_values.ALPHAGENOME_SPLICING
 _SCORES = (_AVI, _BREAKDOWN, _SPLICING)
+_SPLICEAI1 = echtvar_values.SPLICEAI1
 
 
 def _embedded(source: echtvar_values.Source) -> list[dict[str, Any]]:
-    """The configuration that echtvar embeds in an archive encoded with the configuration of the source's table."""
+    """The configuration that echtvar embeds in an archive encoded with the configuration of the source's table.
+
+    echtvar reads a field's type from the encoded VCF, where a distance of SpliceAI 1.3 is an integer, and gives a
+    field without a multiplier the multiplier 1.
+    """
+    if source is _SPLICEAI1:
+        return [
+            {
+                'missing_string': 'MISSING',
+                'ftype': 'Float' if 'multiplier' in field else 'Integer',
+                'multiplier': 1,
+                'number': '1',
+                **field,
+            }
+            for field in spliceai1_archive.config().values()
+        ]
     table = alphagenome_archives.TABLES[source.name]
     return [
         {'missing_string': 'MISSING', 'ftype': 'Float', 'number': '1', 'description': 'invented', **field}
@@ -371,9 +387,9 @@ def _convert_scores(
     info = [
         *_INFO,
         *(
-            f'##INFO=<ID={alias},Number=1,Type=Float,Description="added by echtvar invented">'
+            f'##INFO=<ID={field["alias"]},Number=1,Type={field["ftype"]},Description="added by echtvar invented">'
             for source in (sources if declared is None else declared)
-            for alias in _aliases(source)
+            for field in _embedded(source)
         ),
     ]
     archives = {_GNOMAD.name: _write_archive(tmp_path / 'gnomad.zip')}
@@ -411,11 +427,25 @@ def test_every_source_has_a_record_and_the_scores_come_from_the_fields_of_their_
         assert (
             echtvar_values.column_fields(source, fields, pathlib.Path('invented.zip')).keys() == source.columns.keys()
         )
-    # The two tables that are not for permissive use, and no other, give their values with a notice.
+    assert {column.field for column in _SPLICEAI1.columns.values()} == set(spliceai1_archive.config())
+    assert set(_SPLICEAI1.presence) == set(_SPLICEAI1.columns)
+    fields = tuple(
+        echtvar_values.ArchiveField(**{name: field[name] for name in echtvar_values.ArchiveField.model_fields})
+        for field in _embedded(_SPLICEAI1)
+    )
+    chosen = echtvar_values.column_fields(_SPLICEAI1, fields, pathlib.Path('invented.zip'))
+    assert {column: field.alias for column, field in chosen.items()} == {
+        column: column for column in _SPLICEAI1.columns
+    }
+    # The two tables of AlphaGenome that are not for permissive use and SpliceAI 1.3's scores, and no other, give
+    # their values with a notice.
     assert {source.name for source in echtvar_values.SOURCES.values() if source.notice is not None} == {
-        table.name
-        for table in alphagenome_archives.TABLES.values()
-        if any('description' in field for field in alphagenome_archives.config(table).values())
+        _SPLICEAI1.name,
+        *(
+            table.name
+            for table in alphagenome_archives.TABLES.values()
+            if any('description' in field for field in alphagenome_archives.config(table).values())
+        ),
     }
 
 
@@ -442,12 +472,65 @@ def test_an_allele_has_the_scores_of_each_archive_that_holds_it(tmp_path: pathli
         assert rows[lacking]['gnomad_joint_ac'] == 7
 
 
+# What echtvar returns of an allele's scores of SpliceAI 1.3, in the order of the archive's fields: a score of 0.70,
+# 0.05 or 0.01 cut to the thousandth below as a 32-bit float, a score of 0, and distances at both ends of their range.
+_SPLICED = ('0.699999988', '0.699999988', '-3', '0', '12', '0.0489999987', '50', '0.00899999961', '-50')
+
+
+def test_an_allele_has_the_spliceai1_scores_that_the_archive_holds(tmp_path: pathlib.Path) -> None:
+    scored = [
+        ('chr1', 5, 'C', 'T', {_SPLICEAI1.name: _SPLICED}),
+        # An allele outside the genes of the files, an insertion of two bases and an allele on chrM.
+        ('chr1', 9, 'G', 'A', {}),
+        ('chr1', 9, 'G', 'GAA', {}),
+        ('chrM', 7, 'G', 'A', {}),
+    ]
+    _convert_scores(tmp_path, (_SPLICEAI1,), scored)
+    rows = _score_rows(tmp_path)
+    table = pq.read_schema(tmp_path / 'out' / echtvar_values.TABLE_NAME)
+    scores = [column for column in _SPLICEAI1.columns if not column.endswith('_distance')]
+    distances = [column for column in _SPLICEAI1.columns if column.endswith('_distance')]
+    assert (len(scores), len(distances)) == (5, 4)
+    # A score is a 64-bit float, which holds a rounded score as a query writes it, and a distance a 32-bit integer.
+    assert {table.field(column).type for column in scores} == {pa.float64()}
+    assert {table.field(column).type for column in distances} == {pa.int32()}
+    held = rows['chr1-5-C-T']
+    assert {column: held[column] for column in _SPLICEAI1.columns} == {
+        'spliceai1_max': 0.7,
+        'spliceai1_acceptor_gain': 0.7,
+        'spliceai1_acceptor_gain_distance': -3,
+        # A score of 0 is a score.
+        'spliceai1_acceptor_loss': 0.0,
+        'spliceai1_acceptor_loss_distance': 12,
+        'spliceai1_donor_gain': 0.05,
+        'spliceai1_donor_gain_distance': 50,
+        'spliceai1_donor_loss': 0.01,
+        'spliceai1_donor_loss_distance': -50,
+    }
+    # The 32-bit float that echtvar returned for 0.70 is below 0.7, and the column's value is not.
+    assert _float32(0.699999988) < 0.7 <= held['spliceai1_max']
+    for lacking in ('chr1-9-G-A', 'chr1-9-G-GAA', 'chrM-7-G-A'):
+        assert {rows[lacking][column] for column in _SPLICEAI1.columns} == {None}
+        assert rows[lacking]['gnomad_joint_ac'] == 7
+
+
+def test_a_float_column_is_as_wide_as_its_source_asks() -> None:
+    assert echtvar_values.Column('x', 'Float').arrow == pa.float32()
+    assert echtvar_values.Column('x', 'Float', bits=64).arrow == pa.float64()
+    assert echtvar_values.Column('x', 'Integer').arrow == pa.int32()
+    assert echtvar_values.Column('x', 'Integer', bits=64).arrow == pa.int64()
+    # The columns of the archives that were read before SpliceAI 1.3's keep their 32 bits.
+    assert {column.bits for source in (_GNOMAD, *_SCORES) for column in source.columns.values()} == {32}
+
+
 RUNS = {
     'no archive of AlphaGenome': (),
     'the scores alone': (_AVI,),
     'the scores and their breakdown': (_AVI, _BREAKDOWN),
     'the splicing scores alone': (_SPLICING,),
     'all three': _SCORES,
+    'the scores of SpliceAI 1.3 alone': (_SPLICEAI1,),
+    'every archive': (*_SCORES, _SPLICEAI1),
 }
 
 
@@ -521,6 +604,33 @@ SCORE_ARCHIVES_REFUSED = {
     'a union that echtvar did not annotate with the archive': (
         {'declared': (_AVI, _SPLICING)},
         r'no INFO field avi_shap_merged_splicing, which alphagenome_avi_breakdown\.zip adds',
+    ),
+    'a stand-in that a distance of SpliceAI 1.3 can be': (
+        {'sources': (_SPLICEAI1,), 'configs': _changed(_SPLICEAI1, 2, missing_value=-1)},
+        'an allele it lacks gets the value -1 as its spliceai1_acceptor_gain_distance, which a value of the field can',
+    ),
+    'a stand-in that a score of SpliceAI 1.3 can be': (
+        {'sources': (_SPLICEAI1,), 'configs': _changed(_SPLICEAI1, 0, missing_value=0)},
+        'an allele it lacks gets the value 0 as its spliceai1_max, which a value of the field can be',
+    ),
+    'a distance of SpliceAI 1.3 encoded as a float': (
+        {'sources': (_SPLICEAI1,), 'configs': _changed(_SPLICEAI1, 4, ftype='Float')},
+        'DP_AL is encoded as Float, not Integer',
+    ),
+    'a score of SpliceAI 1.3 whose field lacks the notice': (
+        {'sources': (_SPLICEAI1,), 'configs': _changed(_SPLICEAI1, 5, description='DS_DG, invented')},
+        'the description of DS_DG does not end with the notice',
+    ),
+    'a score of SpliceAI 1.3 without its distance': (
+        {
+            'sources': (_SPLICEAI1,),
+            'scored': [('chr1', 5, 'C', 'T', {_SPLICEAI1.name: (*_SPLICED[:2], '.', *_SPLICED[3:])})],
+        },
+        r'spliceai1_acceptor_gain_distance says the archive lacks the allele, yet it has',
+    ),
+    'a distance of SpliceAI 1.3 without its score': (
+        {'sources': (_SPLICEAI1,), 'scored': [('chr1', 5, 'C', 'T', {_SPLICEAI1.name: ('.', *_SPLICED[1:])})]},
+        r'spliceai1_max says the archive lacks the allele, yet it has',
     ),
 }
 

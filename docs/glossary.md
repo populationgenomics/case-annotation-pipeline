@@ -205,6 +205,14 @@ single-base change, among them the AlphaGenome Variant Impact (AVI) score. An ec
 table ([AlphaGenome's archives](annotation.md#alphagenomes-archives)), and a run that is given one adds the scores to
 `variants` ([AlphaGenome's scores](family-tables.md#alphagenomes-scores)).
 
+### SpliceAI
+
+Illumina's model of splicing, which scores how strongly an allele is predicted to create or remove a splice site. The
+tables hold the scores of two releases. Those of SpliceAI 2.0 come from the Annotator and are in the `spliceai2_`
+columns. Those of SpliceAI 1.3 come from an echtvar archive of Illumina's precomputed scores and are in the `spliceai1_`
+columns of a run that is given the archive
+([SpliceAI 1.3 beside SpliceAI 2.0](family-tables.md#spliceai-13-beside-spliceai-20)).
+
 ### Families sheet
 
 The input of one run of `family_tables.nf`: a CSV with one row for each family of a group, naming its joint VCF, its PED

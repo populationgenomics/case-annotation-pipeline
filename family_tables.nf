@@ -1,9 +1,10 @@
 // Writes the family tables (docs/annotation.md) of the families that share one source selection: each family's VCF is
 // normalised, the union of their sites is annotated once with Illumina's Annotator and converted into tables, the
-// union's values from echtvar archives are read (gnomAD's joint values, and AlphaGenome's scores where the run names
-// their archives), the public files that the run names are joined to the union's alleles, the rules of two plugins of
-// Ensembl VEP are applied to the union's alleles in exons, with the rule of the gained AG where the run names the
-// catalogue of branch points, and each family's tables are cut from all four. Each
+// union's values from echtvar archives are read (gnomAD's joint values, and AlphaGenome's scores and Illumina's
+// precomputed scores of SpliceAI 1.3 where the run names their archives), the public files that the run names are
+// joined to the union's alleles, the rules of two plugins of Ensembl VEP are applied to the union's alleles in exons,
+// with the rule of the gained AG where the run names the catalogue of branch points, and each family's tables are cut
+// from all four. Each
 // family's runs of homozygosity and regions of uniparental disomy come from its own VCF, which two published tools read
 // with gnomAD's frequencies from the same archive. The union and what annotates it reveal every family's alleles, so
 // they are published under annotation-unions/<group>/ and never beside a family's tables, which go to
@@ -69,6 +70,10 @@ params {
     alphagenome_avi: Path?
     alphagenome_avi_breakdown: Path?
     alphagenome_splicing: Path?
+    // An echtvar archive of Illumina's precomputed scores of SpliceAI 1.3, which a run can leave out
+    // (docs/annotation.md). The tables of a run without it lack the spliceai1_ columns. Illumina offers the scores for
+    // academic and not-for-profit use.
+    spliceai1: Path?
     // Public files that are joined to the union's alleles, each of which a run can leave out (docs/annotation.md):
     // gnomAD's sites VCF of the mitochondrial genome, MitoTIP's table of scores, GENCODE's GTF of polyadenylation
     // features, APARENT2's table of the effects of single-base changes on polyadenylation, gnomAD's tables of genomic
@@ -272,14 +277,15 @@ workflow ANNOTATE_FAMILIES {
         sv_union = SV_UNION(settings.group, sv_group.map { g -> g.families }, sv_group.map { g -> g.sites })
     }
 
-    // An archive of AlphaGenome's scores that the run does not name is an empty list, as a process takes an input
-    // that it can do without.
+    // An archive of AlphaGenome's scores or of SpliceAI 1.3's that the run does not name is an empty list, as a
+    // process takes an input that it can do without.
     archive_values = ECHTVAR_VALUES(
         union,
         settings.gnomad_joint,
         settings.alphagenome_avi ?: [],
         settings.alphagenome_avi_breakdown ?: [],
         settings.alphagenome_splicing ?: [],
+        settings.spliceai1 ?: [],
     )
     // A public file that the run does not name is an empty list too.
     joined_values = JOINED_VALUES(
@@ -445,7 +451,7 @@ def pipelineVersion() {
 
 // The settings of ANNOTATE_FAMILIES, each of which the entry workflow takes as the param of the same name.
 def settingNames() {
-    return ['group', 'reference', 'catalog', 'annotation_data', 'sources', 'workers', 'annotator', 'annotator_version', 'license_secret', 'annotated', 'gnomad_joint', 'alphagenome_avi', 'alphagenome_avi_breakdown', 'alphagenome_splicing', 'gnomad_mito', 'mitotip', 'gencode_polya', 'aparent2', 'genomic_constraint', 'mcr', 'mpc', 'branch_points', 'strchive', 'strchive_release', 'strchive_release_date', 'gene_models']
+    return ['group', 'reference', 'catalog', 'annotation_data', 'sources', 'workers', 'annotator', 'annotator_version', 'license_secret', 'annotated', 'gnomad_joint', 'alphagenome_avi', 'alphagenome_avi_breakdown', 'alphagenome_splicing', 'spliceai1', 'gnomad_mito', 'mitotip', 'gencode_polya', 'aparent2', 'genomic_constraint', 'mcr', 'mpc', 'branch_points', 'strchive', 'strchive_release', 'strchive_release_date', 'gene_models']
 }
 
 // The files of a folder of prepared gene models (docs/annotation.md): the two gene model files with their indexes,

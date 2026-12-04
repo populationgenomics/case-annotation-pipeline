@@ -148,11 +148,11 @@ whole. The workflow uses the groups in three ways.
 - A family's tables leave out the columns of a dated source that the run did not name, so that a missing source reads as
   missing rather than as an empty result: `rsids` for `dbSNP`, and the `clinvar_` columns of `variants` and of `sv` for
   `clinvar`. The manifest lists them as `omitted_columns` and `sv_omitted_columns`. The same holds for the columns of an
-  echtvar archive that a run can leave out ([AlphaGenome's scores](#alphagenomes-scores)), which is no dated source:
-  `omitted_columns` lists them after those of the dated sources, and then the columns of a public file that a run can
-  leave out ([Joined files](#joined-files)). `transcripts_omitted_columns` lists the columns of `transcripts` that such
-  a file gives. `repeats` leaves out the `strchive_` columns in a run without a release of STRchive, and
-  `repeats_omitted_columns` lists them.
+  echtvar archive that a run can leave out ([AlphaGenome's scores](#alphagenomes-scores),
+  [SpliceAI 1.3's scores](#spliceai-13s-scores)), which is no dated source: `omitted_columns` lists them after those of
+  the dated sources, and then the columns of a public file that a run can leave out ([Joined files](#joined-files)).
+  `transcripts_omitted_columns` lists the columns of `transcripts` that such a file gives. `repeats` leaves out the
+  `strchive_` columns in a run without a release of STRchive, and `repeats_omitted_columns` lists them.
 - The conversion refuses an annotation that holds a dated source's data which the run did not name ([Steps](#steps)).
   STRchive's values reach a table only from the file that the run gives, so there is nothing to refuse for it.
 - A family's manifest records each source the run named with the version it pinned (`annotation.source_versions`), and
@@ -473,7 +473,7 @@ flowchart LR
         FAMILY["FAMILY_TABLES<br/>both unions cut to<br/>the family, with<br/>its members' calls;<br/>the repeats;<br/>roh and upd"]
     end
 
-    OUT[("annotations/family-a/<br/>tables-0.5.1-<br/>illumina-202610/<br/>3 to 7 Parquet tables,<br/>manifest.json")]
+    OUT[("annotations/family-a/<br/>tables-0.6.0-<br/>illumina-202610/<br/>3 to 7 Parquet tables,<br/>manifest.json")]
 
     IN --> EACH --> UNION --> CUT --> OUT
     EACH --> SVUNION --> CUT
@@ -510,7 +510,8 @@ flowchart LR
 1. `ECHTVAR_VALUES` reads the values of the union's alleles that come from echtvar archives. gnomAD's joint values,
    which are its counts and frequencies over exomes and genomes together, come from the archive that `gnomad_joint`
    names ([gnomAD's joint values](#gnomads-joint-values)). AlphaGenome's scores come from up to three archives that a
-   run can leave out ([AlphaGenome's scores](#alphagenomes-scores)). It runs in every run, also in one that reuses an
+   run can leave out ([AlphaGenome's scores](#alphagenomes-scores)), and Illumina's precomputed scores of SpliceAI 1.3
+   from one more ([SpliceAI 1.3's scores](#spliceai-13s-scores)). It runs in every run, also in one that reuses an
    annotation.
 1. `JOINED_VALUES` reads the values of the union's alleles that come from public files, each of which a run can leave
    out: gnomAD's frequencies of the alleles on chrM, MitoTIP's scores, GENCODE's polyadenylation signals, APARENT2's
@@ -680,7 +681,7 @@ It is careful in these ways:
 ### What a run publishes
 
 The workflow publishes the union and the families' folders apart, and the tables' version and the catalog name the
-folder of each. For the tables' version `0.5.1` and catalog `202610` the folder is `tables-0.5.1-illumina-202610`. The
+folder of each. For the tables' version `0.6.0` and catalog `202610` the folder is `tables-0.6.0-illumina-202610`. The
 Annotator's output has a folder of its own, which the catalog names without the tables' version.
 
 | What                                                                                                           | Folder                                                           |
@@ -1016,11 +1017,11 @@ output {
 
 The workflow takes three values.
 
-| Value          | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `families`     | a channel with one value for each family, `tuple(family, vcf, ped, proband, sv, cnv, repeats, masked)`. The first four are the family's id, its VCF, its PED file and its proband's sample id, as in [the sheet's columns](#the-input-contract) of those names. The three after them are the VCFs of its structural-variant caller, of its copy-number caller and of its members' repeats, each as a list of the VCFs and their `.tbi` indexes, which is empty for what the family does not have. The eighth is the file of its [masked positions](#masked-positions), as a list of that one file, which is empty for a family without one.                                                                                                                              |
-| `annotates_sv` | `true` where any family has a structural-variant or a copy-number VCF                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `settings`     | a map with the keys `group`, `reference`, `catalog`, `annotation_data`, `sources`, `workers`, `annotator`, `annotator_version`, `license_secret`, `annotated`, `gnomad_joint`, `alphagenome_avi`, `alphagenome_avi_breakdown`, `alphagenome_splicing`, `gnomad_mito`, `mitotip`, `gencode_polya`, `aparent2`, `genomic_constraint`, `mcr`, `mpc`, `branch_points`, `strchive`, `strchive_release`, `strchive_release_date` and `gene_models`. Each holds the value of [the param of that name](#params-of-family_tablesnf), with the param's type. Only `annotated`, `annotator`, `annotator_version`, `license_secret`, the three `alphagenome_` archives, the eight joined files and the three `strchive` settings can be `null`, each in a run that does not need it. |
+| Value          | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `families`     | a channel with one value for each family, `tuple(family, vcf, ped, proband, sv, cnv, repeats, masked)`. The first four are the family's id, its VCF, its PED file and its proband's sample id, as in [the sheet's columns](#the-input-contract) of those names. The three after them are the VCFs of its structural-variant caller, of its copy-number caller and of its members' repeats, each as a list of the VCFs and their `.tbi` indexes, which is empty for what the family does not have. The eighth is the file of its [masked positions](#masked-positions), as a list of that one file, which is empty for a family without one.                                                                                                                                                        |
+| `annotates_sv` | `true` where any family has a structural-variant or a copy-number VCF                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `settings`     | a map with the keys `group`, `reference`, `catalog`, `annotation_data`, `sources`, `workers`, `annotator`, `annotator_version`, `license_secret`, `annotated`, `gnomad_joint`, `alphagenome_avi`, `alphagenome_avi_breakdown`, `alphagenome_splicing`, `spliceai1`, `gnomad_mito`, `mitotip`, `gencode_polya`, `aparent2`, `genomic_constraint`, `mcr`, `mpc`, `branch_points`, `strchive`, `strchive_release`, `strchive_release_date` and `gene_models`. Each holds the value of [the param of that name](#params-of-family_tablesnf), with the param's type. Only `annotated`, `annotator`, `annotator_version`, `license_secret`, the three `alphagenome_` archives, `spliceai1`, the eight joined files and the three `strchive` settings can be `null`, each in a run that does not need it. |
 
 A family's files can be written during the run. `annotates_sv` and the settings are read while Nextflow builds the
 workflow, before any task runs. `annotates_sv` decides whether the run has the steps of the structural variants' union
@@ -1298,15 +1299,182 @@ case-annotation alphagenome-check --table "${table}" --annotated sample.annotate
 the encoding explains: one step of the field, plus the resolution of a 32-bit float at the value's size (the value times
 2<sup>-22</sup>). For a PHRED of 50 that is 0.000013.
 
+### SpliceAI 1.3's scores
+
+A run can add the scores of SpliceAI 1.3 to `variants`, beside the scores of SpliceAI 2.0 that the Annotator gives. The
+nine `spliceai1_` columns come from an echtvar archive of Illumina's precomputed scores, which a run names as the param
+`spliceai1`. The Annotator's scores are in the `spliceai2_` columns of `variants` and `transcripts`, so each column says
+in its name which release it is of. Illumina publishes the precomputed scores as two VCFs and no archive, so the archive
+is built first ([The archive of SpliceAI 1.3's scores](#the-archive-of-spliceai-13s-scores)).
+
+| Column of `variants`                                                                                    | Holds                                                                                  |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `spliceai1_max`                                                                                         | the highest of the allele's four scores                                                |
+| `spliceai1_acceptor_gain`, `spliceai1_acceptor_loss`, `spliceai1_donor_gain` and `spliceai1_donor_loss` | SpliceAI's delta score of that kind, from 0 to 1 in hundredths                         |
+| the same four names with `_distance`                                                                    | the splice site that the score is of, in bases from the allele's `pos`, from -50 to 50 |
+
+> [!IMPORTANT]
+>
+> Illumina offers the precomputed scores under this sentence of SpliceAI's
+> [README](https://github.com/Illumina/SpliceAI): "These annotations are free for academic and not-for-profit use; other
+> use requires a commercial license from Illumina, Inc." A run that names the archive writes tables that hold the
+> scores.
+
+A run can leave the param out, and the nine columns are then left out as those of an archive of AlphaGenome's scores
+are: the manifest lists them in `omitted_columns`, and a query that reads one fails ([Dated sources](#dated-sources)).
+`ECHTVAR_VALUES` reads the archive in the one `echtvar anno` call that reads the other archives ([Steps](#steps)).
+
+- The scores are in `variants` alone. Illumina's files give the scores of an allele for each gene that it lies in, and
+  an echtvar archive holds one set of values for an allele. A column therefore holds the highest score of its kind over
+  the allele's genes, with the distance of that score, and of two equal scores the one with the greater signed distance.
+  The `spliceai2_` columns of `transcripts` join the entries of a gene by the same rule. The tables do not say which
+  gene a score of SpliceAI 1.3 is of.
+- The files hold the substitutions of one base, the insertions of one base and the deletions of one to four bases within
+  the genes of GENCODE v24's canonical transcripts, on chr1 to chr22, chrX and chrY. Every other allele has no value in
+  any of the nine columns: an allele outside those genes, a longer insertion or deletion, and an allele on chrM.
+- An allele has all nine values or none, and the step stops at an allele with some. A score of 0 is a value, so 0 and
+  null differ: 0 is SpliceAI's score, and null says that the files lack the allele. The `spliceai2_` columns differ in
+  this, because Illumina's release of SpliceAI 2.0 leaves out a score below its threshold.
+- The scores are the masked ones. SpliceAI's README says of masking that it hides "scores representing annotated
+  acceptor/donor gain and unannotated acceptor/donor loss", and recommends the masked files for variant interpretation.
+- A distance is SpliceAI's delta position, of which the README says that "positive values are downstream of the variant,
+  negative values are upstream". The files give a splice site within 50 bases of the allele.
+- The score columns are 64-bit floats, as the `spliceai2_` columns are, and the distances 32-bit integers. echtvar
+  stores a score cut down to a thousandth, and the step rounds it to the two decimals of the files. A 64-bit column
+  holds the rounded score as the 64-bit float of those decimals, so `spliceai1_max >= $threshold` is true for a score of
+  0.70 and a threshold of 0.7 that a query gives as a parameter. In a 32-bit column the same comparison is false,
+  because the 32-bit float nearest 0.7 lies below the parameter's 64-bit 0.7.
+
+A family's manifest has the key `spliceai1`: null in a run without the archive, and otherwise the archive's file name,
+size and SHA-256 as the run read it, echtvar's version, the archive's fields and Illumina's sentence as `terms`. The
+step reads the sentence from the descriptions that the archive embeds, and stops at an archive without it.
+
+The step's disk grows by the archive's size, as it does with the other archives
+([AlphaGenome's scores](#alphagenomes-scores)).
+
+### The archive of SpliceAI 1.3's scores
+
+Illumina computed the scores of SpliceAI 1.3 for the small changes within genes and publishes them as VCFs, which
+SpliceAI's [README](https://github.com/Illumina/SpliceAI) links to. The archive is built from the two files of the
+masked scores on GRCh38, each of which has a tabix index beside it.
+
+| File                                       | Holds                                                         | Records on chr1 to chr22, chrX and chrY |
+| ------------------------------------------ | ------------------------------------------------------------- | --------------------------------------- |
+| `spliceai_scores.masked.snv.hg38.vcf.gz`   | every substitution of one base                                | 3,433,242,748                           |
+| `spliceai_scores.masked.indel.hg38.vcf.gz` | every insertion of one base and deletion of one to four bases | 9,155,487,348                           |
+
+The counts are those of the files' tabix indexes. A record is of one allele in one gene, and its INFO column holds
+`SpliceAI=ALLELE|SYMBOL|DS_AG|DS_AL|DS_DG|DS_DL|DP_AG|DP_AL|DP_DG|DP_DL`: the four scores with two decimals, and the
+four distances. The files name the chromosomes `1`, `2` and so on, without `chr`. They also hold records on 19 alt and
+random contigs, which the archive leaves out.
+
+`case-annotation spliceai1-vcf` converts one chromosome of both files into the VCF that `echtvar encode` reads, with one
+record per allele and `chr` in the chromosome's name. A record of that VCF has nine INFO fields: `DS_MAX`, the highest
+of the four scores, and the four scores and distances under the files' names. The conversion changes the records in four
+ways.
+
+- An allele in several genes has a record for each gene, and the conversion writes one for the allele: of each kind the
+  highest score with its distance, and of two equal scores the one with the greater signed distance, so 12 and not -40.
+- A record whose REF is not the reference's sequence at its position is left out. echtvar matches an allele by position,
+  REF and ALT, and a normalised VCF has no allele with such a REF.
+- The indel file holds an insertion or a deletion in a repeat at every position where it can be written, and the scores
+  of those records can differ. Only the left-aligned record is kept, because a family's alleles are left-aligned
+  ([Steps](#steps)). An allele of `variants` therefore has the scores that Illumina computed for the allele as the
+  tables write it.
+- The indel file writes some scores as `-0.00`, which the conversion writes as `0.00`.
+
+Among the first million records of each file, 2,253 records of the SNV file and 6,976 of the indel file had a REF that
+is not the reference's, and 270,333 records of the indel file were not left-aligned. The two million records gave
+1,670,983 alleles. `--counts` writes a chromosome's counts as JSON. They are the only sign of a reference of another
+assembly: most substitutions then have a REF that is not the reference's base, and the conversion leaves them out
+without stopping.
+
+The conversion stops at a record that is not what the files hold:
+
+- a record with another number of columns, on another chromosome, or at a position before the last one
+- alleles that are not a substitution of one base in the SNV file, or not an insertion of one base or a deletion of one
+  to four in the indel file, each written with the base before it
+- an INFO column that is not one entry of four scores with two decimals and four distances, or an entry of another
+  allele than the record's ALT
+- a score outside 0 to 1, or a distance of more than 50 bases
+- a REF that ends after the last base of the chromosome in the reference
+
+### Building the archive of SpliceAI 1.3's scores
+
+The commands run in the tools image, as those of an AlphaGenome archive do
+([Building an AlphaGenome archive](#building-an-alphagenome-archive)). `spliceai1-config` writes the encode
+configuration, which is the file [`spliceai1.json`](../src/case_annotation/echtvar/spliceai1.json) of the tools.
+
+```sh
+set -euo pipefail
+snv=spliceai_scores.masked.snv.hg38.vcf.gz
+indel=spliceai_scores.masked.indel.hg38.vcf.gz
+case-annotation spliceai1-config > spliceai1.json
+for chromosome in chr{1..22} chrX chrY; do
+  case-annotation spliceai1-vcf --snv "${snv}" --indel "${indel}" --reference GRCh38.fa \
+    --chromosome "${chromosome}" --counts "spliceai1.${chromosome}.counts.json" |
+    bcftools view --no-version -Ob -o "spliceai1.${chromosome}.bcf"
+done
+echtvar encode spliceai1.zip spliceai1.json spliceai1.chr{1..22}.bcf spliceai1.chr{X,Y}.bcf
+```
+
+`--reference` is the reference that the families' VCFs are called against, with its `.fai` beside it. The conversion
+compares each record's REF with it, and the VCF's header declares its primary chromosomes. `--chromosome` reads one
+chromosome's records through the files' indexes, and stops for a chromosome that a file has no record of. The turns of
+the loop do not depend on each other and can run side by side, each on a core of its own. A turn holds its chromosome of
+the reference in memory. A conversion that stops has already written the alleles before the record that stopped it, so
+its BCF is well-formed and too short. It writes its counts only at the end, so a chromosome without a counts file was
+not converted in full.
+
+On one core of a laptop (Apple M4 Max) the conversion read 255,000 records a second, measured on the first million
+records of each file. At that rate the 12.6 billion records take about 14 hours of one core. The speed on a cloud VM is
+not measured. In that sample, 98% of the SNV file's records and 69% of the indel file's gave an allele. An archive of
+291,676 of those alleles took 4.1 bytes for each. At those shares and that size, the archive holds about 9.7 billion
+alleles and comes to about 40 GB, which is an estimate.
+
+| Setting         | Value                                              | Why                                                                                                                                                                                                        |
+| --------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `multiplier`    | 1,000 for the five scores                          | echtvar stores a float as a whole number of steps, cut down and not rounded, so a step of a hundredth returns some scores one hundredth lower; a score cut down by a thousandth still rounds to the file's |
+| `zigzag`        | `true` for the four distances                      | a distance can be negative, and echtvar stores a negative number only with it                                                                                                                              |
+| `missing_value` | 2139095041 for a score, -2147483648 for a distance | with these echtvar writes a missing value (`.`) for an allele that the archive lacks; any other stand-in is a number, which a score or a distance could be                                                 |
+| `description`   | what the field is, ending with Illumina's sentence | echtvar embeds it in the archive and writes it into the header of each VCF that it annotates, and `ECHTVAR_VALUES` reads the manifest's `terms` from it                                                    |
+
+### Checking the archive of SpliceAI 1.3's scores
+
+A check annotates converted records with the archive and compares what comes back. It takes a sample of each
+chromosome's records, here the first and every 5,000th after it, writes their alleles without the values, lets echtvar
+add the archive's values, and compares those with the records.
+
+```sh
+{
+  bcftools view --no-version -h spliceai1.chr1.bcf
+  for chromosome in chr{1..22} chrX chrY; do
+    bcftools view --no-version -H "spliceai1.${chromosome}.bcf" | awk 'NR % 5000 == 1'
+  done
+} | bcftools view --no-version -Ob -o sample.bcf
+bcftools annotate --no-version -x INFO -Ob -o sample.alleles.bcf sample.bcf
+echtvar anno -e spliceai1.zip sample.alleles.bcf sample.annotated.bcf
+bcftools index sample.bcf
+bcftools index sample.annotated.bcf
+case-annotation spliceai1-check --converted sample.bcf --annotated sample.annotated.bcf
+bcftools norm --no-version -f GRCh38.fa --check-ref e -Ou sample.alleles.bcf > /dev/null
+```
+
+`spliceai1-check` fails when the archive lacks an allele of the sample, returns a score that does not round to the
+record's, or returns another distance. `bcftools norm` stops at a REF that is not the reference's, and the line of
+counts that it ends with shows 0 realigned records where every allele of the sample is left-aligned. An archive of the
+first 200,000 records of each file returned every one of its 291,676 alleles, and `bcftools norm` realigned none of
+them.
+
 ### Joined files
 
 A run can add values to `variants` and to `transcripts` from eight files, which `JOINED_VALUES` joins to the union's
 alleles by allele or by position ([Steps](#steps)). Seven are public files that a run takes as they are published, and
 the eighth is a catalogue of branch points that a command of the tools prepares from a paper's datasets
 ([The catalogue of branch points](#the-catalogue-of-branch-points)). Each file is a param that a run can leave out. The
-tables of a run without a file lack its columns, as they lack those of an archive of AlphaGenome's scores that the run
-does not name: the manifest lists those of `variants` in `omitted_columns` and those of `transcripts` in
-`transcripts_omitted_columns`, and a query that reads one fails.
+tables of a run without a file lack its columns, as they lack those of an archive of AlphaGenome's scores or of SpliceAI
+1.3's that the run does not name: the manifest lists those of `variants` in `omitted_columns` and those of `transcripts`
+in `transcripts_omitted_columns`, and a query that reads one fails.
 
 | Param                | The file                                                                  | Adds                                                                                                                                                                                                                                                                                                                          |
 | -------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2553,6 +2721,7 @@ as JSON, for a program that writes a sheet or launches a run.
 | `alphagenome_avi`                                                         | optional: the archive of AlphaGenome's AVI scores, for commercial and non-commercial use ([terms](#alphagenomes-scores))                                                      |
 | `alphagenome_avi_breakdown`                                               | optional: the archive of the AVI score's breakdown by input, for non-commercial use only ([terms](#alphagenomes-scores))                                                      |
 | `alphagenome_splicing`                                                    | optional: the archive of AlphaGenome's splicing scores, for non-commercial use only ([terms](#alphagenomes-scores))                                                           |
+| `spliceai1`                                                               | optional: the archive of Illumina's precomputed scores of SpliceAI 1.3, for academic and not-for-profit use ([terms](#spliceai-13s-scores))                                   |
 | `gnomad_mito`                                                             | optional: gnomAD's sites VCF of the mitochondrial genome ([Joined files](#joined-files))                                                                                      |
 | `mitotip`                                                                 | optional: MitoTIP's table of scores ([Joined files](#joined-files))                                                                                                           |
 | `gencode_polya`                                                           | optional: GENCODE's GTF of polyadenylation features ([Joined files](#joined-files))                                                                                           |
@@ -2620,10 +2789,10 @@ sources in `runConfigs/bundle.json`, and the download's log beside it as `<assem
 
 ### Published folders
 
-For the group `g1`, the family `family-a`, the tables' version `0.5.1` and catalog `202610`:
+For the group `g1`, the family `family-a`, the tables' version `0.6.0` and catalog `202610`:
 
 ```text
-annotation-unions/g1/tables-0.5.1-illumina-202610/
+annotation-unions/g1/tables-0.6.0-illumina-202610/
     g1.vcf.gz, g1.vcf.gz.tbi     the union's sites
     tables/                      variants/ and transcripts/, each a folder of parts, and annotation.json
     echtvar_values/              echtvar_values.parquet and echtvar_values.json
@@ -2637,7 +2806,7 @@ annotation-unions/g1/illumina-202610/
     out/                         g1.json.gz and g1.sv.json.gz, each with the .jsi index that the Annotator writes
     run.json                     the run config of both Annotator runs
     g1.annotate.log, g1.sv.annotate.log
-annotations/family-a/tables-0.5.1-illumina-202610/
+annotations/family-a/tables-0.6.0-illumina-202610/
     variants.parquet
     transcripts.parquet
     roh.parquet
@@ -2661,7 +2830,7 @@ process has the rest, such as the form of a name, a run config of another catalo
 | `NORMALISE_FAMILY`     | a record's REF is not the reference's sequence; two records hold the same allele after normalising; no allele is left on the primary chromosomes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `NORMALISE_SV`         | a structural variant written as a sequence has a REF that is not the reference's sequence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `SV_UNION`             | a record has no ID, or two records of a family's callers share one; a record that is not a breakend has no INFO `END`, or a breakend has one; a record has no `SVTYPE`, or one that is none of `DEL`, `INS`, `DUP`, `INV`, `BND` and `CNV`, or a copy-number segment has an allele other than `<DEL>` and `<DUP>`; a record's `END` lies before its position; a record has another number of `SVLEN` values than of alleles; the families' files declare a contig with two lengths; no record is left on the primary chromosomes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `ECHTVAR_VALUES`       | the alleles of its table are not exactly the union's; two archives add a field of the same name; an archive lacks a field that its columns come from, or holds one as another type; an archive marks an allele that it lacks with a value that the field could hold; an allele has some of the scores of one of AlphaGenome's archives and not others; an archive of the breakdown or of the splicing scores has a field without the notice in its description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `ECHTVAR_VALUES`       | the alleles of its table are not exactly the union's; two archives add a field of the same name; an archive lacks a field that its columns come from, or holds one as another type; an archive marks an allele that it lacks with a value that the field could hold; an allele has some of the values of one of AlphaGenome's archives, or of the archive of SpliceAI 1.3's scores, and not others; an archive of the breakdown, of the splicing scores or of SpliceAI 1.3's scores has a field without the notice in its description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `JOINED_VALUES`        | a REF of gnomAD's mitochondrial VCF is not the reference's sequence; that VCF has samples, lacks one of the INFO fields that the columns come from or declares it with another type or number, or has a record that is off chrM, holds several alleles, lacks a field that every record of gnomAD's file has, or holds an allele that another record holds; a line of GENCODE's file is not the nine fields of a GTF, a feature is none of `polyA_signal`, `polyA_site` and `pseudo_polyA`, a feature has no start and end as positions in that order, or the file has no `polyA_signal` on a primary chromosome; the header of APARENT2's table is not its 15 columns, or a row has another number of fields or lacks a chromosome, a GRCh38 position, a base as its reference or its changed nucleotide, or a finite number as its usage or its change of the log odds; the header of MitoTIP's table is not its 8 columns, or a row lacks a position, a base as its reference, another base or `:` as its change, a finite score or one of `Q1` to `Q4`, or two rows hold one change of a position; the header of gnomAD's table of windows is not its 9 columns, or a row lacks a primary chromosome, a start that is a multiple of 1,000, an end after it and at most 1,000 bases on, or a finite z score, or two rows hold one window; the header of gnomAD's table of regions is not its 11 columns, or a row lacks an Ensembl transcript id without a version, a number of regions, a primary chromosome, a start and an end in that order, a finite ratio of 0 or more, a p-value from 0 to 1, or `true` or `false` as its coverage, or two regions of one transcript overlap or lie on two chromosomes, or a transcript has another number of regions than its rows say; the header of gnomAD's table of MPC scores is not its 4 columns, or a row lacks a locus on a primary chromosome, a list of two alleles of bases, an Ensembl transcript id without a version or a finite score, or two rows hold one allele of the union and one transcript; the header of the catalogue of branch points is not its 14 columns, or a row lacks a primary chromosome, a position, a strand, a name of the three with a kind and a base, the paper's name with the same kind and base, or a list of sources, fills some of the columns of an intron and not all, or fills them with something other than a gene, a list of introns, `major` or `minor`, a length, a negative distance, a rank within its total and a class of consensus, or two rows hold one branch point in the same introns, or the file has no row; a row of one of these tables has another number of fields than its header; a gzipped file is cut off; the alleles of its table are not exactly the union's |
 | `TRANSCRIPT_RULES`     | the cut to the exons writes an allele twice; a gene model file has another size or SHA-256 than the record of the prepared folder gives it; the file of translated upstream reading frames is not in the layout of UTRannotator's; a positive control lacks what the rule of its plugin gives it, or has no row on its transcript; the catalogue of branch points has another header than the prepared one, a row with another number of fields or without a primary chromosome, a whole position and a strand, or no row                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `ROH_UPD`              | a family with a child whose parents are both sequenced has no `GQ` in its VCF; the archive of gnomAD's joint release writes another stand-in than 0 for the frequency of an allele it lacks; `bcftools roh` or `upd` fails; a tool's output is not what the tool writes, or the installed `upd` did not come from a commit of upd's repository                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |

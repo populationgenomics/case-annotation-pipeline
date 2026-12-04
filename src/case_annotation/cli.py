@@ -6,7 +6,7 @@ import argparse
 import json
 import pathlib
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 
 from case_annotation import (
     alphagenome_archives,
@@ -18,6 +18,7 @@ from case_annotation import (
     gene_models,
     joined_values,
     roh_upd,
+    spliceai1_archive,
     strchive,
     sv_annotation,
     sv_sites,
@@ -747,6 +748,76 @@ def _alphagenome_check(args: argparse.Namespace) -> None:
     print(f'the archive returns the {compared} rows of {args.table} that were compared')
 
 
+def _spliceai1_vcf_arguments(parser: argparse.ArgumentParser) -> None:
+    path = pathlib.Path
+    for kind, holds in (
+        ('snv', 'substitutions'),
+        ('indel', 'insertions and deletions'),
+    ):
+        parser.add_argument(
+            f'--{kind}',
+            type=path,
+            required=True,
+            help=f"Illumina's VCF of the scores of the {holds}, bgzipped and with its .tbi beside it",
+        )
+    parser.add_argument(
+        '--reference',
+        type=path,
+        required=True,
+        help=(
+            "the reference that the families' VCFs are called against, with its .fai beside it: a record whose REF "
+            "is not its sequence is left out, and the VCF's header declares its primary chromosomes"
+        ),
+    )
+    parser.add_argument('--chromosome', required=True, help='the one chromosome to write the alleles of, such as chr1')
+    parser.add_argument(
+        '--counts',
+        type=path,
+        required=True,
+        help="the file to write the counts into, as JSON: each file's records, the ones left out and the alleles",
+    )
+
+
+def _spliceai1_vcf(args: argparse.Namespace) -> None:
+    sequence = spliceai1_archive.read_sequence(args.reference, args.chromosome)
+    contigs = alphagenome_archives.read_contigs(pathlib.Path(f'{args.reference}.fai'))
+    sources: dict[spliceai1_archive.Kind, Iterator[str]] = {
+        'snv': spliceai1_archive.indexed_lines(args.snv, args.chromosome),
+        'indel': spliceai1_archive.indexed_lines(args.indel, args.chromosome),
+    }
+    counts = spliceai1_archive.to_vcf(args.chromosome, sources, sequence, contigs, sys.stdout)
+    sys.stdout.flush()
+    args.counts.write_text(json.dumps({'chromosome': args.chromosome, **counts}) + '\n')
+
+
+def _no_arguments(_parser: argparse.ArgumentParser) -> None:
+    pass
+
+
+def _spliceai1_config(_args: argparse.Namespace) -> None:
+    sys.stdout.write(spliceai1_archive.config_text())
+
+
+def _spliceai1_check_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        '--converted', type=pathlib.Path, required=True, help='records of the VCF that spliceai1-vcf writes'
+    )
+    parser.add_argument(
+        '--annotated',
+        type=pathlib.Path,
+        required=True,
+        help=(
+            'the alleles of those records in the same order, without their fields, after `echtvar anno` annotated '
+            'them with the archive'
+        ),
+    )
+
+
+def _spliceai1_check(args: argparse.Namespace) -> None:
+    compared = spliceai1_archive.check(args.converted, args.annotated)
+    print(f'the archive returns the {compared} records of {spliceai1_archive.NAME} that were compared')
+
+
 def _contract_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         '--out',
@@ -798,7 +869,8 @@ _SUBCOMMANDS: dict[str, tuple[str, Callable[[argparse.ArgumentParser], None], Ca
     'echtvar-values': (
         (
             "writes the values of a sites union from its echtvar annotation, which are gnomAD's joint values and, "
-            "where the run has their archives, AlphaGenome's scores, with each archive's record"
+            "where the run has their archives, AlphaGenome's scores and Illumina's precomputed scores of SpliceAI "
+            "1.3, with each archive's record"
         ),
         _echtvar_values_arguments,
         _echtvar_values,
@@ -906,6 +978,32 @@ _SUBCOMMANDS: dict[str, tuple[str, Callable[[argparse.ArgumentParser], None], Ca
         ),
         _alphagenome_check_arguments,
         _alphagenome_check,
+    ),
+    'spliceai1-vcf': (
+        (
+            "writes one chromosome of Illumina's precomputed scores of SpliceAI 1.3 as the VCF that `echtvar encode` "
+            'reads with the configuration of spliceai1-config, on standard output: one record per allele, with the '
+            "highest score of each kind over the allele's genes; leaves out and counts the records whose REF is not "
+            'the reference and the insertions and deletions that are not left-aligned; fails on a malformed record'
+        ),
+        _spliceai1_vcf_arguments,
+        _spliceai1_vcf,
+    ),
+    'spliceai1-config': (
+        (
+            "writes the configuration that `echtvar encode` takes for Illumina's precomputed scores of SpliceAI 1.3, "
+            'on standard output'
+        ),
+        _no_arguments,
+        _spliceai1_config,
+    ),
+    'spliceai1-check': (
+        (
+            'compares records that spliceai1-vcf wrote with what `echtvar anno` returned for their alleles from the '
+            'archive; fails on a value that differs'
+        ),
+        _spliceai1_check_arguments,
+        _spliceai1_check,
     ),
     'contract': (
         (

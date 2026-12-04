@@ -21,8 +21,8 @@ params {
     short_family: Boolean = false
     // What ANNOTATE_FAMILIES takes beside the family: whether the run has the steps of the structural variants, and
     // its settings. The run reuses an annotation, so it names no source and nothing of the Annotator's. It can name
-    // any of the archives of AlphaGenome's scores, any of the public files that are joined to the alleles, and a
-    // release of STRchive with its name and date.
+    // any of the archives of AlphaGenome's scores, the archive of SpliceAI 1.3's, any of the public files that are
+    // joined to the alleles, and a release of STRchive with its name and date.
     annotates_sv: Boolean = false
     group: String
     reference: Path
@@ -33,6 +33,7 @@ params {
     alphagenome_avi: Path?
     alphagenome_avi_breakdown: Path?
     alphagenome_splicing: Path?
+    spliceai1: Path?
     gnomad_mito: Path?
     mitotip: Path?
     gencode_polya: Path?
@@ -70,6 +71,7 @@ workflow {
         alphagenome_avi: params.alphagenome_avi,
         alphagenome_avi_breakdown: params.alphagenome_avi_breakdown,
         alphagenome_splicing: params.alphagenome_splicing,
+        spliceai1: params.spliceai1,
         gnomad_mito: params.gnomad_mito,
         mitotip: params.mitotip,
         gencode_polya: params.gencode_polya,

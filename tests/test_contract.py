@@ -173,6 +173,8 @@ def test_the_example_manifest_is_one_that_the_model_reads_and_writes() -> None:
     assert manifest.alphagenome_avi_breakdown is None
     assert manifest.alphagenome_splicing is not None
     assert manifest.alphagenome_splicing.terms == echtvar_values.ALPHAGENOME_SPLICING.notice
+    assert manifest.spliceai1 is not None
+    assert manifest.spliceai1.terms == echtvar_values.SPLICEAI1.notice
     # It shows files that the run joined and one that it was not given, in the order of their columns, and of the
     # files with columns in transcripts one of each.
     joined = [file.source for file in manifest.joined_files]

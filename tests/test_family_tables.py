@@ -33,6 +33,7 @@ from case_annotation import (
     pedigree,
     repeat_tables,
     roh_upd,
+    spliceai1_archive,
     strchive,
     sv_annotation,
     sv_sites,
@@ -161,9 +162,9 @@ _OTHER_ALLELE = {
 # What a predictor says of the one transcript of each allele of the union: a SpliceAI score with its distance, and a
 # PromoterAI score with its distance from the transcript's start.
 _PREDICTED = {
-    'spliceai_max': 0.4,
-    'spliceai_donor_loss': 0.4,
-    'spliceai_donor_loss_distance': -3,
+    'spliceai2_max': 0.4,
+    'spliceai2_donor_loss': 0.4,
+    'spliceai2_donor_loss_distance': -3,
     'promoterai_score': -0.2,
     'promoterai_tss_distance': 150,
 }
@@ -294,7 +295,7 @@ _JOINT_INFO = echtvar_values.ArchiveInfo(
     ),
 )
 _GNOMAD_COLUMNS = tuple(echtvar_values.GNOMAD_JOINT.columns)
-# The archives of AlphaGenome's scores, which a run need not read.
+# The archives that a run need not read: the three of AlphaGenome's scores, then the one of SpliceAI 1.3's.
 _SCORE_SOURCES = tuple(s for s in echtvar_values.SOURCES.values() if s is not echtvar_values.REQUIRED)
 _SCORE_COLUMNS = tuple(column for source in _SCORE_SOURCES for column in source.columns)
 
@@ -316,16 +317,34 @@ def _score_info(source: echtvar_values.Source) -> echtvar_values.ArchiveInfo:
 
 
 def _scores(source: echtvar_values.Source, seed: float) -> dict[str, float]:
-    """Invented values of every column of a source for one allele, each its own."""
-    return {column: _float32(round(seed + index / 1000, 6)) for index, column in enumerate(source.columns)}
+    """Invented values of every column of a source for one allele, each its own and of the column's type."""
+    values: dict[str, float] = {}
+    for index, (name, column) in enumerate(source.columns.items()):
+        if column.ftype == 'Integer':
+            values[name] = index - 4
+        elif column.bits == 64:
+            values[name] = round(abs(seed) + index / 100, 2)
+        else:
+            values[name] = _float32(round(seed + index / 1000, 6))
+    return values
 
 
-# AlphaGenome's scores of the union's alleles, by source: every archive holds the first allele, the scores alone the
-# second, and none holds the others, among them the insertion and the allele on chrM.
-_SCORES: dict[str, dict[str, dict[str, float]]] = {
-    source.name: {vid: _scores(source, seed) for vid, seed in ((_ALLELES[0], 0.5), (_ALLELES[1], -1.25))[: 2 - at]}
-    for at, source in enumerate(_SCORE_SOURCES[:2])
-} | {_SCORE_SOURCES[2].name: {_ALLELES[0]: _scores(_SCORE_SOURCES[2], 0.25)}}
+# The scores of the union's alleles, by source. Of AlphaGenome's, every archive holds the first allele, the scores
+# alone the second, and none holds the others, among them the insertion and the allele on chrM. The archive of
+# SpliceAI 1.3's scores holds the first allele and the insertion of one base.
+_SCORES: dict[str, dict[str, dict[str, float]]] = (
+    {
+        source.name: {vid: _scores(source, seed) for vid, seed in ((_ALLELES[0], 0.5), (_ALLELES[1], -1.25))[: 2 - at]}
+        for at, source in enumerate(_SCORE_SOURCES[:2])
+    }
+    | {_SCORE_SOURCES[2].name: {_ALLELES[0]: _scores(_SCORE_SOURCES[2], 0.25)}}
+    | {
+        echtvar_values.SPLICEAI1.name: {
+            _ALLELES[0]: _scores(echtvar_values.SPLICEAI1, 0.0),
+            _ALLELES[2]: _scores(echtvar_values.SPLICEAI1, 0.7),
+        }
+    }
+)
 # gnomAD's joint values of the union's alleles as (AF, AC, homozygotes, FAF95): the first allele is one gnomAD lacks,
 # the second one it counted 0 times, and the other family's allele has values of its own.
 _JOINT_OTHER = (0.25, 400_000, 50_000, _float32(0.24))
@@ -2516,7 +2535,9 @@ SCORE_RUNS = {
     'no archive of the scores': (),
     'the scores alone': _SCORE_SOURCES[:1],
     'the scores and the splicing scores': (_SCORE_SOURCES[0], _SCORE_SOURCES[2]),
-    'all three archives': _SCORE_SOURCES,
+    "all three archives of AlphaGenome's scores": _SCORE_SOURCES[:3],
+    'the archive of SpliceAI 1.3 alone': (echtvar_values.SPLICEAI1,),
+    'every archive': _SCORE_SOURCES,
 }
 
 
@@ -2532,7 +2553,8 @@ def test_a_family_has_the_score_columns_of_the_archives_its_run_read(tmp_path: p
     left_out = [column for column in _SCORE_COLUMNS if column not in held]
     assert [name for name in schema.names if name in _SCORE_COLUMNS] == held
     assert manifest.omitted_columns == tuple(left_out)
-    assert {schema.field(column).type for column in held} <= {pa.float32()}
+    for source in given:
+        assert all(schema.field(name).type == column.arrow for name, column in source.columns.items())
     # The columns of the archives stand between gnomAD's joint values and the family's record.
     order = [name for name in schema.names if name in (*_GNOMAD_COLUMNS, *held, 'qual')]
     assert order == [*_GNOMAD_COLUMNS, *held, 'qual']
@@ -2556,6 +2578,23 @@ def test_a_family_has_the_score_columns_of_the_archives_its_run_read(tmp_path: p
     assert manifest.gnomad_joint == _JOINT_INFO
 
 
+def test_the_columns_of_both_releases_of_spliceai_have_the_same_types() -> None:
+    # A query reads a score of one release beside the same score of the other, against one threshold.
+    variants, transcripts = family_tables.ALLELE, family_tables.TRANSCRIPT
+    for table in (variants, transcripts):
+        assert table.field('spliceai2_max').type == variants.field('spliceai1_max').type == pa.float64()
+    for kind in spliceai1_archive.KINDS.values():
+        for suffix in ('', '_distance'):
+            first, second = variants.field(f'spliceai1_{kind}{suffix}'), transcripts.field(f'spliceai2_{kind}{suffix}')
+            assert first.type == second.type
+    # Every SpliceAI column says which release it is of.
+    names = [name for table in family_tables.TABLES.values() for name in table.columns.names]
+    assert not [
+        name for name in names if name.startswith('spliceai') and not name.startswith(('spliceai1_', 'spliceai2_'))
+    ]
+    assert {name for name in names if name.startswith('spliceai1_')} == set(echtvar_values.SPLICEAI1.columns)
+
+
 def test_a_run_without_the_archives_writes_the_other_columns_as_a_run_with_them(tmp_path: pathlib.Path) -> None:
     for run in ('with', 'without'):
         (tmp_path / run).mkdir()
@@ -2568,7 +2607,13 @@ def test_a_run_without_the_archives_writes_the_other_columns_as_a_run_with_them(
 
 
 def test_a_sample_cannot_take_the_name_of_a_score_column_whatever_the_run_reads() -> None:
-    for column in ('avi_phred', 'AVI_SHAP_ATAC', 'alphagenome_splicing'):
+    for column in (
+        'avi_phred',
+        'AVI_SHAP_ATAC',
+        'alphagenome_splicing',
+        'spliceai1_max',
+        'SpliceAI1_Donor_Gain_Distance',
+    ):
         with pytest.raises(ValueError, match=f'the VCF sample {column!r} would share the column name'):
             family_tables.check_column_names(['S1', column])
 

@@ -8,10 +8,11 @@ annotated in, and the runs of homozygosity and regions of uniparental disomy tha
 
 - `variants.parquet`: one row per allele. It holds the union's `variants` row of the allele, less the columns of the
   dated sources the run did not name, its values from the archives that the run read (gnomAD's joint values, and
-  AlphaGenome's scores where the run names their archives), its values from the public files that the run joined
-  (joined_values), the kinds of effect that UTRannotator reports for it, whether an `AG` that it gains before an
-  acceptor lies in the high-risk region, the family's own QUAL and FILTER and, as in a VCF, one column per sequenced
-  member, named as the member's sample in the VCF and in the VCF's order, with that member's own call of the allele;
+  AlphaGenome's scores and SpliceAI 1.3's where the run names their archives), its values from the public files that
+  the run joined (joined_values), the kinds of effect that UTRannotator reports for it, whether an `AG` that it gains
+  before an acceptor lies in the high-risk region, the family's own QUAL and FILTER and, as in a VCF, one column per
+  sequenced member, named as the member's sample in the VCF and in the VCF's order, with that member's own call of the
+  allele;
 - `transcripts.parquet`: the union's `transcripts` rows of the family's alleles, each with the values that the joined
   files give for its allele and its transcript and with what the transcript rules say of the two (transcript_rules);
 - `roh.parquet`: one row per run of homozygosity of a sequenced member, on the autosomes;
@@ -465,6 +466,9 @@ class FamilyManifest(pydantic.BaseModel, frozen=True, extra='forbid'):
     alphagenome_avi: echtvar_values.ArchiveInfo | None
     alphagenome_avi_breakdown: echtvar_values.NoticedArchiveInfo | None
     alphagenome_splicing: echtvar_values.NoticedArchiveInfo | None
+    # The archive of Illumina's precomputed scores of SpliceAI 1.3 that the spliceai1_ columns come from, with the
+    # sentence under which Illumina offers the scores; None in a run that was not given it.
+    spliceai1: echtvar_values.NoticedArchiveInfo | None
     # The public files that the run joined to the alleles, each with the name of its source, in the order of their
     # columns in variants; none in a run that was given none.
     joined_files: tuple[joined_values.JoinedFile, ...]
@@ -1266,6 +1270,7 @@ def assemble(
         alphagenome_avi=archives.alphagenome_avi,
         alphagenome_avi_breakdown=archives.alphagenome_avi_breakdown,
         alphagenome_splicing=archives.alphagenome_splicing,
+        spliceai1=archives.spliceai1,
         joined_files=joined_files.files,
         transcript_rules=TranscriptRules(run=plugins_info, matching=matching),
         omitted_columns=omitted,
