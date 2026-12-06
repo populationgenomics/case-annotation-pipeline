@@ -26,7 +26,6 @@ from case_annotation import (
     joined_values,
     pedigree,
     roh_upd,
-    spliceai1_archive,
     strchive,
     transcript_rules,
 )
@@ -376,28 +375,6 @@ def _example_scores(name: str) -> dict[str, Any]:
     }
 
 
-def _example_spliceai1() -> dict[str, Any]:
-    """An invented record of an archive of SpliceAI 1.3's scores, with the fields of the archive's configuration."""
-    return {
-        'archive': f'{spliceai1_archive.NAME}.invented.zip',
-        'bytes': 9_000_000,
-        'sha256': '9' * 64,
-        'echtvar_version': '0.2.4',
-        'fields': tuple(
-            echtvar_values.ArchiveField(
-                field=field['field'],
-                alias=field['alias'],
-                ftype='Float' if 'multiplier' in field else 'Integer',
-                multiplier=field.get('multiplier', 1),
-                missing_value=field['missing_value'],
-                missing_string='MISSING',
-            )
-            for field in spliceai1_archive.config().values()
-        ),
-        'terms': spliceai1_archive.NOTICE,
-    }
-
-
 def example_sheet() -> str:
     """An invented families sheet, whose first row is the family of the example manifest."""
     names = [column['name'] for column in families_sheet()['columns']]
@@ -470,10 +447,9 @@ def _example_plugins() -> family_tables.TranscriptRules:
 def example_manifest() -> family_tables.FamilyManifest:
     """An invented manifest: a trio with the tables of its larger variants.
 
-    Its run did not name dbSNP, read AlphaGenome's scores and splicing scores and no breakdown of the scores, read
-    Illumina's precomputed scores of SpliceAI 1.3, joined gnomAD's mitochondrial sites, GENCODE's polyadenylation
-    features and gnomAD's regions of missense constraint, and none of the other four files, and gave a release of
-    STRchive.
+    Its run did not name dbSNP, read AlphaGenome's scores and splicing scores and no breakdown of the scores, joined
+    gnomAD's mitochondrial sites, GENCODE's polyadenylation features and gnomAD's regions of missense constraint, and
+    none of the other four files, and gave a release of STRchive.
     """
 
     def member(
@@ -545,7 +521,6 @@ def example_manifest() -> family_tables.FamilyManifest:
         alphagenome_splicing=echtvar_values.NoticedArchiveInfo(
             **_example_scores('alphagenome_splicing'), terms=alphagenome_archives.NOTICE
         ),
-        spliceai1=echtvar_values.NoticedArchiveInfo(**_example_spliceai1()),
         joined_files=tuple(
             joined_values.JoinedFile(source=source.name, file=file, bytes=size, sha256=digit * 64)
             for source, file, size, digit in (

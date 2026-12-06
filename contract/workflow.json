@@ -1,6 +1,6 @@
 {
-  "pipeline_version": "0.8.0",
-  "tables_version": "0.6.0",
+  "pipeline_version": "0.8.1",
+  "tables_version": "0.5.1",
   "workflows": {
     "family_tables.nf": {
       "params": [
@@ -87,11 +87,6 @@
         },
         {
           "name": "alphagenome_splicing",
-          "type": "Path",
-          "required": false
-        },
-        {
-          "name": "spliceai1",
           "type": "Path",
           "required": false
         },

@@ -8,22 +8,18 @@ beside it.
 
 A Source describes what the tables take from one archive: its columns, the field of the encoded VCF that each column
 comes from, and the columns that say whether the archive holds an allele. The archive of gnomAD's joint release is read
-in every run, and an archive of AlphaGenome's scores or of Illumina's precomputed scores of SpliceAI 1.3 where the run
-names one.
+in every run, and an archive of AlphaGenome's scores where the run names one.
 
 echtvar writes a stand-in value for a field of an allele its archive lacks, and for a field the encoded VCF did not
 have on an allele. gnomAD's allele count has a stand-in that is not a count, so it tells an allele the archive lacks,
 whose row holds no values, from one gnomAD counted 0 times. A frequency's stand-in is 0, so a frequency of 0 on an
 allele the archive holds is gnomAD's 0 or a value gnomAD did not give. The VCFs that the AlphaGenome archives encode
 hold every field on every record, and each field's stand-in is a missing value, so an allele has all of an archive's
-values or none. The same holds for the VCF that the archive of SpliceAI's scores encodes.
+values or none.
 
 echtvar returns a frequency as a 32-bit float, and the table's frequency columns are 32-bit floats that hold it as it
 is. It stores a score as a whole number of steps one decimal finer than the columns keep, cut down and not rounded, so
-a score is rounded to the decimals of its source before it goes into its column. A column of AlphaGenome's scores is a
-32-bit float. A column of SpliceAI's scores is a 64-bit float, which holds a score of two decimals as a query's
-parameter holds the same number: the 32-bit float nearest 0.7 is below a parameter's 64-bit 0.7, so a 32-bit column
-would fail `>= 0.7` for a score of 0.70.
+a score is rounded to the decimals of its source before it goes into its 32-bit column.
 """
 
 from __future__ import annotations
@@ -41,7 +37,7 @@ import pyarrow.parquet as pq
 import pydantic
 import pysam
 
-from case_annotation import alphagenome_archives, annotation_tables, spliceai1_archive
+from case_annotation import alphagenome_archives, annotation_tables
 
 TABLE_NAME = 'echtvar_values.parquet'
 INFO_NAME = 'echtvar_values.json'
@@ -91,22 +87,14 @@ class NoticedArchiveInfo(ArchiveInfo, frozen=True, extra='forbid'):
 
 @dataclasses.dataclass(frozen=True)
 class Column:
-    """A column of the table: the INFO field of the encoded VCF that it comes from, and the type echtvar stores.
-
-    `bits` is the width of the column's type in the table. echtvar returns 32-bit values, and a 64-bit float column
-    is for the floats of a source that rounds them (Source.decimals): it holds the rounded value as a 64-bit float
-    of those decimals, which is what a query's parameter holds for the same number.
-    """
+    """A column of the table: the INFO field of the encoded VCF that it comes from, and the type echtvar stores."""
 
     field: str
     ftype: Literal['Integer', 'Float']
-    bits: Literal[32, 64] = 32
 
     @property
     def arrow(self) -> pa.DataType:
-        if self.ftype == 'Float':
-            return pa.float64() if self.bits == 64 else pa.float32()
-        return pa.int64() if self.bits == 64 else pa.int32()
+        return pa.float32() if self.ftype == 'Float' else pa.int32()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -196,41 +184,10 @@ ALPHAGENOME_SPLICING = _scores(
     notice=alphagenome_archives.NOTICE,
 )
 
-# Illumina's precomputed scores of SpliceAI 1.3 (spliceai1_archive): for each allele the highest of the four scores,
-# then each score with the distance to the splice site that it is of. Every record of the encoded VCF holds every
-# field. A distance can be negative and a score cannot.
-SPLICEAI1 = Source(
-    name=spliceai1_archive.NAME,
-    origin='SpliceAI 1.3',
-    columns={
-        f'{spliceai1_archive.NAME}_max': Column('DS_MAX', 'Float', bits=64),
-        **{
-            column: found
-            for short, kind in spliceai1_archive.KINDS.items()
-            for column, found in (
-                (f'{spliceai1_archive.NAME}_{kind}', Column(f'DS_{short}', 'Float', bits=64)),
-                (f'{spliceai1_archive.NAME}_{kind}_distance', Column(f'DP_{short}', 'Integer')),
-            )
-        },
-    },
-    presence=(
-        f'{spliceai1_archive.NAME}_max',
-        *(
-            f'{spliceai1_archive.NAME}_{kind}{suffix}'
-            for kind in spliceai1_archive.KINDS.values()
-            for suffix in ('', '_distance')
-        ),
-    ),
-    negative=True,
-    decimals=2,
-    notice=spliceai1_archive.NOTICE,
-)
-
 # Every archive that a run can read, in the order of their columns in the tables. A run reads the first and any of
 # the others.
 SOURCES: Mapping[str, Source] = {
-    source.name: source
-    for source in (GNOMAD_JOINT, ALPHAGENOME_AVI, ALPHAGENOME_AVI_BREAKDOWN, ALPHAGENOME_SPLICING, SPLICEAI1)
+    source.name: source for source in (GNOMAD_JOINT, ALPHAGENOME_AVI, ALPHAGENOME_AVI_BREAKDOWN, ALPHAGENOME_SPLICING)
 }
 REQUIRED = GNOMAD_JOINT
 
@@ -242,7 +199,6 @@ class Archives(pydantic.BaseModel, frozen=True, extra='forbid'):
     alphagenome_avi: ArchiveInfo | None
     alphagenome_avi_breakdown: NoticedArchiveInfo | None
     alphagenome_splicing: NoticedArchiveInfo | None
-    spliceai1: NoticedArchiveInfo | None
 
     def given(self) -> tuple[Source, ...]:
         """The sources that the run read an archive of, in the tables' order."""
@@ -297,12 +253,9 @@ def read_archive(archive: pathlib.Path) -> tuple[ArchiveField, ...]:
 def _never_a_value(source: Source, field: ArchiveField) -> bool:
     """Whether the stand-in of a field is no value that the field can hold, so that it marks an absent allele.
 
-    echtvar writes a float field whose stand-in has the bits of htslib's missing float as a missing value, and an
-    integer field whose stand-in is htslib's missing integer.
+    echtvar writes a float field whose stand-in has the bits of htslib's missing float as a missing value.
     """
     if field.ftype == 'Float' and field.missing_value == alphagenome_archives.FLOAT_MISSING:
-        return True
-    if field.ftype == 'Integer' and field.missing_value == spliceai1_archive.INT_MISSING:
         return True
     return not source.negative and field.missing_value < 0
 

@@ -1,4 +1,4 @@
-# Family tables `0.6.0`: what the tables do not show
+# Family tables `0.5.1`: what the tables do not show
 
 The tables hold every variant call of the family's VCFs on chr1 to chr22, X, Y and M, whatever its FILTER.
 
@@ -51,7 +51,6 @@ Only the manifest says who the proband is.
 
 - The `variants.gnomad_joint_*` columns are matched by position, REF and ALT exactly, so they are null for an indel that
   gnomAD writes at another position.
-- `variants.spliceai1_*` are null for an allele that Illumina's SpliceAI 1.3 files lack; 0 is a score.
 - `sv.gnomad_sv_af` is of the gnomAD entry of the same direction with the highest reciprocal overlap, from 0.5 up. For
   an insertion it is of the nearest entry within about 500 bases of `sv.pos`, of any length. `sv.gnomad_sv_max_af` is
   the highest over all matched entries, those that gnomAD filtered included.

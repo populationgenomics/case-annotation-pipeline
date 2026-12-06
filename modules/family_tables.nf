@@ -219,14 +219,14 @@ process UNION_SITES {
 }
 
 // The values of the union's alleles that come from echtvar archives: gnomAD's joint values, from an archive of
-// gnomAD's joint release, AlphaGenome's scores, from up to three archives, and Illumina's precomputed scores of
-// SpliceAI 1.3, from one more; a run need not have any of these four (docs/annotation.md). An archive that the run
-// does not have is an empty list. One echtvar call adds the fields of every archive to each record, matching position,
-// REF and ALT exactly; it takes one allele per record, as the union has them. case-annotation writes the values as a
-// table keyed by variant id, and records each archive's size, SHA-256 and fields with echtvar's version. It fails
-// unless the table's alleles are exactly the union's, and where two archives add a field of the same name, which
-// echtvar does not check. The archives are copied to the task's disk, which archivesDisk sizes from them. The
-// annotated BCF gets an index only because htslib reports a file it opens without one.
+// gnomAD's joint release, and AlphaGenome's scores, from up to three archives that a run need not have
+// (docs/annotation.md). An archive that the run does not have is an empty list. One echtvar call adds the fields of
+// every archive to each record, matching position, REF and ALT exactly; it takes one allele per record, as the union
+// has them. case-annotation writes the values as a table keyed by variant id, and records each archive's size, SHA-256
+// and fields with echtvar's version. It fails unless the table's alleles are exactly the union's, and where two
+// archives add a field of the same name, which echtvar does not check. The archives are copied to the task's disk,
+// which archivesDisk sizes from them. The annotated BCF gets an index only because htslib reports a file it opens
+// without one.
 // The stub gives its folder a fixed time, as an object store gives every folder: a second stub run's folder then
 // looks to Nextflow like the one the first run published, which is what a run into a bucket meets.
 process ECHTVAR_VALUES {
@@ -235,7 +235,7 @@ process ECHTVAR_VALUES {
     machineType 'n2d-standard-4'
     cpus 4
     memory 16.GB
-    disk { archivesDisk([gnomad_joint, alphagenome_avi, alphagenome_avi_breakdown, alphagenome_splicing, spliceai1]) }
+    disk { archivesDisk([gnomad_joint, alphagenome_avi, alphagenome_avi_breakdown, alphagenome_splicing]) }
 
     input:
     tuple val(group), path(sites), path(sites_index)
@@ -243,14 +243,13 @@ process ECHTVAR_VALUES {
     path alphagenome_avi, stageAs: 'alphagenome_avi/*'
     path alphagenome_avi_breakdown, stageAs: 'alphagenome_avi_breakdown/*'
     path alphagenome_splicing, stageAs: 'alphagenome_splicing/*'
-    path spliceai1, stageAs: 'spliceai1/*'
 
     output:
     path 'echtvar_values'
 
     script:
     // Each archive of the run under the name that case-annotation knows it by, which is its param's.
-    def archives = [gnomad_joint: gnomad_joint, alphagenome_avi: alphagenome_avi, alphagenome_avi_breakdown: alphagenome_avi_breakdown, alphagenome_splicing: alphagenome_splicing, spliceai1: spliceai1].findAll { _source, archive -> archive }
+    def archives = [gnomad_joint: gnomad_joint, alphagenome_avi: alphagenome_avi, alphagenome_avi_breakdown: alphagenome_avi_breakdown, alphagenome_splicing: alphagenome_splicing].findAll { _source, archive -> archive }
     """
     echo "${archives.size()} archives, on a disk of ${task.disk}"
     version=\$(echtvar --version)

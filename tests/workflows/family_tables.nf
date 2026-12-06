@@ -1,8 +1,8 @@
 // Runs the family tables' processes on two invented families, wired as family_tables.nf wires them, and checks what
 // they write: FAMILY_CHECK, NORMALISE_FAMILY and UNION_SITES; ANNOTATION_TABLES on an invented annotation of the union,
 // which INVENTED_ANNOTATION writes in the Annotator's layout, with bundle.json and run.json standing in for the
-// configs; ECHTVAR_VALUES on invented echtvar archives, which INVENTED_ARCHIVE, INVENTED_ALPHAGENOME_ARCHIVE and
-// INVENTED_SPLICEAI1_ARCHIVE encode; and FAMILY_TABLES, which reads
+// configs; ECHTVAR_VALUES on invented echtvar archives, which INVENTED_ARCHIVE and INVENTED_ALPHAGENOME_ARCHIVE
+// encode; and FAMILY_TABLES, which reads
 // each family's PED file and proband as family_tables.nf passes them. The sheet's proband is the daughter in family A
 // and empty in family B, whose affected son therefore has no role. Everything under family_tables/ is invented, the PED
 // files too: family-a.vcf holds a record of two alleles that both members carry, one of two alleles of which one nobody
@@ -43,15 +43,8 @@
 // and a splicing score; other positions lack the breakdown, the splicing score or both; the position of a deletion
 // has scores of its single-base changes; and other positions of the union have no row. One raw score is 0, another is
 // negative, a PHRED is 0, one is above 67, where a 32-bit float is coarser than the millionths that the archive
-// stores, and one contribution is in scientific notation.
-// spliceai1.snv.vcf and spliceai1.indel.vcf stand in for Illumina's two VCFs of the precomputed scores of SpliceAI 1.3
-// (docs/annotation.md, The archive of SpliceAI 1.3's scores), with invented scores in the layout of the files, whose
-// chromosomes are named without chr. INVENTED_SPLICEAI1_ARCHIVE builds the archive as the document says and checks
-// that it returns the converted records. The files hold an allele of the union in two genes, with a record of another
-// allele between its two; an allele whose scores are all 0; an allele whose REF is not the reference's base; the
-// deletion of two bases at each of three places of the repeat, with other scores at each; and alleles that the union
-// lacks. ECHTVAR_VALUES reads the four archives with gnomAD's in one echtvar call, and a second time gnomAD's alone,
-// as in a run that names no archive of the scores.
+// stores, and one contribution is in scientific notation. ECHTVAR_VALUES reads the three archives with gnomAD's in one
+// echtvar call, and a second time gnomAD's alone, as in a run that names no archive of the scores.
 // gencode_polya.gtf and aparent2.tsv stand in for GENCODE's polyadenylation features and for APARENT2's table of
 // effects, with invented features and values in the layout of the public files. JOINED_VALUES joins them to the union:
 // three alleles change a base of a signal, one of them a deletion whose last base lies in it, and a change in a site
@@ -153,7 +146,7 @@ workflow {
     def masked = file("${fixture}/family-a.masked-positions.json")
     structural = larger.map { f, sv, cnv, repeats -> tuple(f, sv, cnv, repeats, [masked]) }.mix(channel.of(tuple('family-b', [], [], [], [])))
 
-    checked = FAMILY_CHECK(families.join(structural), '0.8.0')
+    checked = FAMILY_CHECK(families.join(structural), '0.8.1')
     normalised = NORMALISE_FAMILY(
         families.join(checked.map { f -> [f] }).map { f, vcf, _ped, _proband -> tuple(f, vcf) },
         reference,
@@ -192,21 +185,14 @@ workflow {
     avi = scores.filter { table, _zip -> table == 'alphagenome_avi' }.map { _table, zip -> zip }.first()
     breakdown = scores.filter { table, _zip -> table == 'alphagenome_avi_breakdown' }.map { _table, zip -> zip }.first()
     splicing = scores.filter { table, _zip -> table == 'alphagenome_splicing' }.map { _table, zip -> zip }.first()
-    // An archive of the two invented VCFs of SpliceAI 1.3's scores, built and checked.
-    spliceai1 = INVENTED_SPLICEAI1_ARCHIVE(
-        file("${fixture}/spliceai1.snv.vcf"),
-        file("${fixture}/spliceai1.indel.vcf"),
-        file("${fixture}/reference.fa"),
-        file("${fixture}/reference.fa.fai"),
-    )
-    joint = ECHTVAR_VALUES(union, archive, avi, breakdown, splicing, spliceai1)
+    joint = ECHTVAR_VALUES(union, archive, avi, breakdown, splicing)
     // A run that names no archive of the scores gives the step an empty list for each.
-    CHECK_GNOMAD_ALONE(ECHTVAR_VALUES_GNOMAD_ALONE(union, archive, [], [], [], []))
+    CHECK_GNOMAD_ALONE(ECHTVAR_VALUES_GNOMAD_ALONE(union, archive, [], [], []))
     // The step's disk is 50 GB and the size of its archives, rounded up to whole GB, and an archive that the run does
     // not have adds nothing.
     def small = file("${fixture}/reference.fa")
-    if (archivesDisk([small, [], [], [], []]) != 51.GB || archivesDisk([small, small, small, small, small]) != 51.GB) {
-        error("the disk of five small archives is ${archivesDisk([small, small, small, small, small])}, and of one ${archivesDisk([small, [], [], [], []])}")
+    if (archivesDisk([small, [], [], []]) != 51.GB || archivesDisk([small, small, small, small]) != 51.GB) {
+        error("the disk of four small archives is ${archivesDisk([small, small, small, small])}, and of one ${archivesDisk([small, [], [], []])}")
     }
     // The two files on polyadenylation, gnomAD's three tables of constraint and the catalogue of branch points,
     // joined to the union, and no file of gnomAD's mitochondrial sites or of MitoTIP's scores.
@@ -274,8 +260,8 @@ workflow {
         file("${fixture}/strchive.json"),
         'v0.0.0',
         '2099-01-01',
-        '0.6.0',
-        '0.8.0',
+        '0.5.1',
+        '0.8.1',
     )
     // What FAMILY_TABLES gives of a family: its id, variants, transcripts, roh, the manifest, the notes, and the
     // tables that only some families have.
@@ -368,19 +354,19 @@ workflow {
     )
     other_proband = FAMILY_CHECK_PROBAND_REFUSED(
         channel.of(tuple('family-a', file("${fixture}/family-a.vcf"), file("${fixture}/family-a.ped"), 'B3', [], [], [], [])),
-        '0.8.0',
+        '0.8.1',
     )
     two_repeats = FAMILY_CHECK_REPEATS_REFUSED(
         channel.of(tuple('family-a', file("${fixture}/family-a.vcf"), file("${fixture}/family-a.ped"), 'A3', [], [], [file("${fixture}/A1.repeats.vcf"), file("${fixture}/A2.repeats.vcf")], [])),
-        '0.8.0',
+        '0.8.1',
     )
     other_samples = FAMILY_CHECK_SV_SAMPLES_REFUSED(
         channel.of(tuple('family-b', file("${fixture}/family-b.vcf"), file("${fixture}/family-b.ped"), '', [file("${fixture}/family-a.sv.vcf")], [], [], [])),
-        '0.8.0',
+        '0.8.1',
     )
     other_assembly = FAMILY_CHECK_MASKED_REFUSED(
         channel.of(tuple('family-a', file("${fixture}/family-a.vcf"), file("${fixture}/family-a.ped"), 'A3', [], [], [], [file("${fixture}/masked-other-assembly.json")])),
-        '0.8.0',
+        '0.8.1',
     )
     sv_mismatch = NORMALISE_SV_REF_MISMATCH_REFUSED(
         channel.of(tuple('sv-mismatch', [file("${fixture}/sv-ref-mismatch.vcf")])),
@@ -848,46 +834,6 @@ process INVENTED_ALPHAGENOME_ARCHIVE {
     """
 }
 
-// An echtvar archive of the two invented VCFs of SpliceAI 1.3's scores, built as docs/annotation.md says: the files
-// bgzipped and indexed as Illumina publishes them, each chromosome's alleles converted, and the three BCFs encoded
-// with the configuration of the tools. The conversion leaves out the record whose REF is not the reference's and the
-// two shifted records of the deletion, and counts them. The archive is then checked as the document says: echtvar
-// annotates the converted alleles with it, and the values that it returns are compared with the converted records.
-process INVENTED_SPLICEAI1_ARCHIVE {
-    input:
-    path snv
-    path indel
-    path reference
-    path reference_index
-
-    output:
-    path 'spliceai1.zip'
-
-    script:
-    """
-    set -euo pipefail
-    bcftools view --no-version -Oz -o snv.vcf.gz ${snv}
-    bcftools index --tbi snv.vcf.gz
-    bcftools view --no-version -Oz -o indel.vcf.gz ${indel}
-    bcftools index --tbi indel.vcf.gz
-    case-annotation spliceai1-config > spliceai1.json
-    for chromosome in chr1 chr2 chrX; do
-        case-annotation spliceai1-vcf --snv snv.vcf.gz --indel indel.vcf.gz --reference ${reference} \\
-            --chromosome "\${chromosome}" --counts "\${chromosome}.counts.json" |
-            bcftools view --no-version -Ob -o "\${chromosome}.bcf"
-    done
-    test "\$(cat chr1.counts.json)" = '{"chromosome": "chr1", "snv": {"records": 4, "ref_not_reference": 1, "not_left_aligned": 0, "alleles": 2}, "indel": {"records": 3, "ref_not_reference": 0, "not_left_aligned": 2, "alleles": 1}}'
-    echtvar encode spliceai1.zip spliceai1.json chr1.bcf chr2.bcf chrX.bcf
-    bcftools concat --no-version -Ob -o converted.bcf chr1.bcf chr2.bcf chrX.bcf
-    bcftools annotate --no-version -x INFO -Ob -o alleles.bcf converted.bcf
-    echtvar anno -e spliceai1.zip alleles.bcf annotated.bcf
-    bcftools index converted.bcf
-    bcftools index annotated.bcf
-    test "\$(case-annotation spliceai1-check --converted converted.bcf --annotated annotated.bcf)" = \\
-        'the archive returns the 7 records of spliceai1 that were compared'
-    """
-}
-
 // Family A's tables: its eleven alleles, each with its invented transcript, its gene's HGNC id, the entry of that gene
 // and, after the allele's columns of variants, a call column per member in the VCF's order, which says that the member
 // carries the allele where its genotype holds a copy of it, that it does not where every allele is called and none is
@@ -907,12 +853,6 @@ process INVENTED_SPLICEAI1_ARCHIVE {
 // raw score and 0.048, as the invented tables have them. The two deletions and the alleles at positions without a row
 // have none, and the alleles at chr1:200 and on chrX those of some archives. The manifest and the table's metadata
 // record each archive, the two that are not for permissive use with their notice.
-// An allele that the archive of SpliceAI 1.3's scores holds has its nine columns, the scores as 64-bit floats of two
-// decimals: the allele in two genes the higher score of each kind with that score's distance, and of two equal scores
-// the greater distance; the deletion the scores of its left-aligned record; and the allele whose scores are all 0
-// those zeros. The allele whose record has another REF has none, and nor have the alleles that the files lack, among
-// them the deletion of six bases. The manifest records the archive with the sentence under which Illumina offers the
-// scores.
 // Each row of transcripts has what the rules of VEP's plugins say of its allele on the invented transcript, which both
 // the invented annotation and Ensembl's layout of the invented gene models call ENST01.1: the counts of the 5' UTR's
 // reading frames for the three alleles in the UTR, the record of a gained stop for chr1-200-G-A, the false of the NMD
@@ -1063,30 +1003,6 @@ for name in ('alphagenome_avi', 'alphagenome_avi_breakdown', 'alphagenome_splici
 notice = 'By using this information, you agree to AlphaGenome Output Terms of Use found at '
 assert manifest['alphagenome_splicing']['terms'].startswith(notice), manifest
 assert not set(added) & set(manifest['omitted_columns']), manifest
-spliced = [c for c in variants.column_names if c.startswith('spliceai1_')]
-assert spliced == ['spliceai1_max', *(f'spliceai1_{kind}{suffix}' for kind in (
-    'acceptor_gain', 'acceptor_loss', 'donor_gain', 'donor_loss') for suffix in ('', '_distance'))], spliced
-at = variants.column_names.index('alphagenome_splicing')
-assert variants.column_names[at + 1:at + 1 + len(spliced)] == spliced, variants.column_names
-assert [variants.schema.field(c).type for c in spliced] == [pa.float64(), *[pa.float64(), pa.int32()] * 4], variants.schema
-assert variants.schema.field('spliceai2_max').type == pa.float64(), variants.schema
-splicing = {r['variant_id']: tuple(r[c] for c in spliced) for r in variants.to_pylist()}
-assert {v: values for v, values in splicing.items() if values != (None,) * 9} == {
-    'chr1-100-G-A': (0.53, 0.1, -12, 0.0, 9, 0.53, 40, 0.29, -2),
-    'chr1-100-G-C': (0.0, 0.0, 1, 0.0, -1, 0.0, 2, 0.0, -2),
-    'chr1-400-TCA-T': (0.33, 0.0, 5, 0.33, -7, 0.0, 11, 0.02, 13),
-    'chr2-40-C-T': (0.99, 0.7, 50, 0.01, -50, 0.02, 0, 0.99, 7),
-    'chrX-100-T-C': (1.0, 1.0, -1, 0.0, 30, 0.05, -30, 0.57, 1),
-}, splicing
-recorded = manifest['spliceai1']
-assert (recorded['archive'], recorded['echtvar_version']) == ('spliceai1.zip', '0.2.4'), recorded
-assert recorded['terms'] == ('These annotations are free for academic and not-for-profit use; other use requires a '
-                             'commercial license from Illumina, Inc.'), recorded
-assert [(f['alias'], f['ftype'], f['multiplier']) for f in recorded['fields']] == [
-    (c, 'Integer' if c.endswith('_distance') else 'Float', 1 if c.endswith('_distance') else 1000)
-    for c in spliced], recorded
-assert json.loads(variants.schema.metadata[b'spliceai1']) == recorded, variants.schema.metadata
-assert not set(spliced) & set(manifest['omitted_columns']), manifest
 assert variants.column_names[-7:-5] == ['utr5_consequences', 'ag_gain_high_risk'], variants.column_names
 assert variants.column('ag_gain_high_risk').null_count == variants.num_rows, variants
 kinds = {r['variant_id']: r['utr5_consequences'] for r in variants.to_pylist() if r['utr5_consequences']}
@@ -1173,7 +1089,7 @@ import pyarrow.parquet as pq
 variants = pq.read_table('${variants}')
 added = ('gencode_polya_signal', 'aparent2_min', 'aparent2_max', 'aparent2_ref_usage', 'genomic_constraint_z',
          'mcr_oe_min', 'mpc_max')
-at = variants.column_names.index('spliceai1_donor_loss_distance')
+at = variants.column_names.index('alphagenome_splicing')
 assert tuple(variants.column_names[at + 1:at + 1 + len(added)]) == added, variants.column_names
 after = variants.column_names[at + 1 + len(added):at + 3 + len(added)]
 assert after == ['branch_points', 'utr5_consequences'], variants.column_names
@@ -1312,8 +1228,8 @@ EOF
     """
 }
 
-// The values of a run that names no archive of AlphaGenome's scores and none of SpliceAI 1.3's: gnomAD's joint columns
-// alone, with the record of gnomAD's archive and of no other.
+// The values of a run that names no archive of AlphaGenome's scores: gnomAD's joint columns alone, with the record of
+// gnomAD's archive and of no other.
 process CHECK_GNOMAD_ALONE {
     input:
     path values
@@ -1329,7 +1245,7 @@ columns = pq.read_schema('${values}/echtvar_values.parquet').names
 assert columns == ['variant_id', 'gnomad_joint_af', 'gnomad_joint_ac', 'gnomad_joint_hom',
                    'gnomad_joint_faf95_max'], columns
 records = json.load(open('${values}/echtvar_values.json'))
-assert len(records) == 5, records
+assert len(records) == 4, records
 assert [name for name, record in records.items() if record is not None] == ['gnomad_joint'], records
 EOF
     """
@@ -1429,7 +1345,7 @@ manifest = json.load(open('${manifest}'))
 rows = {t['table']: t['rows'] for t in manifest['tables']}
 assert rows == {'variants': 11, 'transcripts': 11, 'sv': 10, 'sv_transcripts': 11, 'repeats': 2, 'roh': 0, 'upd': 0}, rows
 assert manifest['sv_callers'] == ['sv', 'cnv'], manifest
-assert manifest['schema_version'] == '0.6.0', manifest
+assert manifest['schema_version'] == '0.5.1', manifest
 assert manifest['sv_annotation']['sources'] == manifest['annotation']['sources'] == ['Ensembl', 'gnomad'], manifest
 table = pq.read_table('sv.parquet')
 assert table.column_names[:4] == ['chrom', 'pos', 'end_pos', 'sv_id'], table.column_names
