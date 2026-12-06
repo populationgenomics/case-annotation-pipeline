@@ -1,5 +1,5 @@
 {
-  "tables_version": "0.6.0",
+  "tables_version": "0.5.1",
   "tables": [
     {
       "name": "variants",
@@ -867,7 +867,7 @@
           "nullable": true
         },
         {
-          "name": "spliceai2_max",
+          "name": "spliceai_max",
           "type": "float64",
           "nullable": true
         },
@@ -1237,60 +1237,6 @@
           "type": "float32",
           "nullable": true,
           "source": "alphagenome_splicing"
-        },
-        {
-          "name": "spliceai1_max",
-          "type": "float64",
-          "nullable": true,
-          "source": "spliceai1"
-        },
-        {
-          "name": "spliceai1_acceptor_gain",
-          "type": "float64",
-          "nullable": true,
-          "source": "spliceai1"
-        },
-        {
-          "name": "spliceai1_acceptor_gain_distance",
-          "type": "int32",
-          "nullable": true,
-          "source": "spliceai1"
-        },
-        {
-          "name": "spliceai1_acceptor_loss",
-          "type": "float64",
-          "nullable": true,
-          "source": "spliceai1"
-        },
-        {
-          "name": "spliceai1_acceptor_loss_distance",
-          "type": "int32",
-          "nullable": true,
-          "source": "spliceai1"
-        },
-        {
-          "name": "spliceai1_donor_gain",
-          "type": "float64",
-          "nullable": true,
-          "source": "spliceai1"
-        },
-        {
-          "name": "spliceai1_donor_gain_distance",
-          "type": "int32",
-          "nullable": true,
-          "source": "spliceai1"
-        },
-        {
-          "name": "spliceai1_donor_loss",
-          "type": "float64",
-          "nullable": true,
-          "source": "spliceai1"
-        },
-        {
-          "name": "spliceai1_donor_loss_distance",
-          "type": "int32",
-          "nullable": true,
-          "source": "spliceai1"
         },
         {
           "name": "gnomad_mito_ac_hom",
@@ -1810,47 +1756,47 @@
           "nullable": true
         },
         {
-          "name": "spliceai2_max",
+          "name": "spliceai_max",
           "type": "float64",
           "nullable": true
         },
         {
-          "name": "spliceai2_acceptor_gain",
+          "name": "spliceai_acceptor_gain",
           "type": "float64",
           "nullable": true
         },
         {
-          "name": "spliceai2_acceptor_gain_distance",
+          "name": "spliceai_acceptor_gain_distance",
           "type": "int32",
           "nullable": true
         },
         {
-          "name": "spliceai2_acceptor_loss",
+          "name": "spliceai_acceptor_loss",
           "type": "float64",
           "nullable": true
         },
         {
-          "name": "spliceai2_acceptor_loss_distance",
+          "name": "spliceai_acceptor_loss_distance",
           "type": "int32",
           "nullable": true
         },
         {
-          "name": "spliceai2_donor_gain",
+          "name": "spliceai_donor_gain",
           "type": "float64",
           "nullable": true
         },
         {
-          "name": "spliceai2_donor_gain_distance",
+          "name": "spliceai_donor_gain_distance",
           "type": "int32",
           "nullable": true
         },
         {
-          "name": "spliceai2_donor_loss",
+          "name": "spliceai_donor_loss",
           "type": "float64",
           "nullable": true
         },
         {
-          "name": "spliceai2_donor_loss_distance",
+          "name": "spliceai_donor_loss_distance",
           "type": "int32",
           "nullable": true
         },

@@ -265,7 +265,7 @@ VARIANTS = pa.schema(
         pa.field('alphamissense_max', _FLOAT),
         pa.field('alphamissense_max_class', _STRING),
         pa.field('revel', _FLOAT),
-        pa.field('spliceai2_max', _FLOAT),
+        pa.field('spliceai_max', _FLOAT),
         pa.field('primateai3d_max', _FLOAT),
         pa.field('primateai3d_max_percentile', _FLOAT),
         pa.field('primateai3d_max_class', _STRING),
@@ -323,13 +323,13 @@ TRANSCRIPTS = pa.schema(
         pa.field('primateai3d_score', _FLOAT),
         pa.field('primateai3d_percentile', _FLOAT),
         pa.field('primateai3d_class', _STRING),
-        pa.field('spliceai2_max', _FLOAT),
+        pa.field('spliceai_max', _FLOAT),
         *(
             field
             for kind in _SPLICEAI
             for field in (
-                pa.field(f'spliceai2_{kind}', _FLOAT),
-                pa.field(f'spliceai2_{kind}_distance', pa.int32()),
+                pa.field(f'spliceai_{kind}', _FLOAT),
+                pa.field(f'spliceai_{kind}_distance', pa.int32()),
             )
         ),
         pa.field('promoterai_score', _FLOAT),
@@ -540,11 +540,11 @@ def _keep_highest(held: dict[str, tuple[float, int]], values: Mapping[str, tuple
 def _spliceai_columns(values: Mapping[str, tuple[float, int]]) -> dict[str, float | int | None]:
     """The SpliceAI columns of a transcript row: the highest of the scores, then each score with its distance."""
     columns: dict[str, float | int | None] = {
-        'spliceai2_max': max((score for score, _ in values.values()), default=None)
+        'spliceai_max': max((score for score, _ in values.values()), default=None)
     }
     for kind in _SPLICEAI:
         score, distance = values.get(kind, (None, None))
-        columns |= {f'spliceai2_{kind}': score, f'spliceai2_{kind}_distance': distance}
+        columns |= {f'spliceai_{kind}': score, f'spliceai_{kind}_distance': distance}
     return columns
 
 
@@ -980,7 +980,7 @@ def position_rows(
         'alphamissense_max': top_am['pathogenicity'] if top_am else None,
         'alphamissense_max_class': top_am.get('classification') if top_am else None,
         'revel': v.get('revel', {}).get('score'),
-        'spliceai2_max': max(splice_scores) if splice_scores else None,
+        'spliceai_max': max(splice_scores) if splice_scores else None,
         'primateai3d_max': top_p3d['score'] if top_p3d else None,
         'primateai3d_max_percentile': top_p3d.get('scorePercentile') if top_p3d else None,
         'primateai3d_max_class': top_p3d.get('classification') if top_p3d else None,
