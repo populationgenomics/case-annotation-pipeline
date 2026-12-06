@@ -1,6 +1,6 @@
 {
   "schema_version": "0.5.1",
-  "pipeline_version": "0.7.0",
+  "pipeline_version": "0.8.1",
   "family": "family-a",
   "members": [
     {
